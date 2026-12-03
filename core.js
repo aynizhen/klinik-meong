@@ -69,7 +69,7 @@ const Textures = {
         ctx.arc(Math.random() * w, Math.random() * h, 2.2, 0, Math.PI * 2);
         ctx.fill();
       }
-    }, 10, 10);
+    }, 14, 14);
   },
   paving() {
     return this.make(128, 128, (ctx, w, h) => {
@@ -85,7 +85,7 @@ const Textures = {
           ctx.strokeRect(x + shift, y, 32, 32);
         }
       }
-    }, 18, 2);
+    }, 22, 2);
   },
   woodPath() {
     return this.make(128, 128, (ctx, w, h) => {
@@ -97,7 +97,7 @@ const Textures = {
         ctx.fillStyle = '#78350f';
         ctx.fillRect(0, y + 14, w, 2);
       }
-    }, 12, 2);
+    }, 15, 2);
   },
   asphalt() {
     return this.make(128, 128, (ctx, w, h) => {
@@ -107,7 +107,7 @@ const Textures = {
         ctx.fillStyle = i % 2 === 0 ? '#475569' : '#1e293b';
         ctx.fillRect(Math.random() * w, Math.random() * h, 2, 2);
       }
-    }, 16, 2);
+    }, 20, 2);
   },
   woodWall(baseHex, lineHex) {
     return this.make(128, 128, (ctx, w, h) => {
@@ -152,7 +152,7 @@ const Textures = {
 
 // ================= RESORT STATE =================
 const CARE_THRESHOLD = 40;
-const MAX_HOUSE_LEVEL = 5;
+const MAX_HOUSE_FLOORS = 3; // Tiap rumah bisa di-upgrade sampai 3 lantai ke atas (12 kandang/rumah!)
 
 const RESORT = {
   day: 1,
@@ -205,20 +205,21 @@ let guestQueue = [];
 let leavingCars = [];
 let nextArrivalCountdown = 1;
 
-function getHouseMaxSlots(cab) {
-  const lvl = Math.max(1, Math.min(MAX_HOUSE_LEVEL, Number(cab.level) || 1));
-  return 4 + (lvl - 1) * 2;
+function getFloorUpgradeCost(cab) {
+  const fl = Math.max(1, Number(cab.floors) || 1);
+  return fl === 1 ? 320000 : 680000;
 }
 
-function getHouseUpgradeCost(cab) {
-  const lvl = Math.max(1, Number(cab.level) || 1);
-  return Math.round(140000 * Math.pow(1.6, lvl - 1));
+function getSlotLabel(slotIdx) {
+  const floorNum = Math.floor(slotIdx / 4) + 1;
+  const roomNum = (slotIdx % 4) + 1;
+  return `Lt.${floorNum} • Kandang ${roomNum}`;
 }
 
 function normalizeCabinObject(slotDef, oldCab) {
-  const lvl = Math.max(1, Math.min(MAX_HOUSE_LEVEL, Number(oldCab && oldCab.level) || 1));
+  const floors = Math.max(1, Math.min(MAX_HOUSE_FLOORS, Number(oldCab && (oldCab.floors || oldCab.level)) || 1));
   const pendingIncome = Math.max(0, Number(oldCab && oldCab.pendingIncome) || 0);
-  const maxSlots = 4 + (lvl - 1) * 2;
+  const maxSlots = floors * 4;
   const slots = [];
 
   for (let i = 0; i < maxSlots; i++) {
@@ -230,7 +231,7 @@ function normalizeCabinObject(slotDef, oldCab) {
 
   return {
     ...slotDef,
-    level: lvl,
+    floors,
     pendingIncome,
     slots
   };
@@ -272,14 +273,15 @@ function countEmptySlots() {
   return count;
 }
 
+// ================= PENDAPATAN MENGENDAP & KLAIM SELEKTIF / SEMUA =================
 function depositCabinIncome(cabinId, amount) {
   const val = Math.floor(Number(amount) || 0);
   if (val <= 0) return;
   const cab = cabins.find(c => c.id === cabinId) || cabins[0];
   if (!cab) return;
-  const lvlBonus = 1 + ((cab.level || 1) - 1) * 0.12;
-  cab.pendingIncome = (cab.pendingIncome || 0) + Math.round(val * lvlBonus);
-  updateClaimAllButton();
+  const floorBonus = 1 + ((cab.floors || 1) - 1) * 0.15;
+  cab.pendingIncome = (cab.pendingIncome || 0) + Math.round(val * floorBonus);
+  updateClaimAllBanner();
 }
 
 function claimCabinIncome(cabinId) {
@@ -292,7 +294,7 @@ function claimCabinIncome(cabinId) {
   RESORT.totalEarned += amt;
   Sound.chime();
   refreshTopBar();
-  updateClaimAllButton();
+  updateClaimAllBanner();
   saveGame(false);
   toast(`💵 Klaim ${cab.id}: +Rp ${amt.toLocaleString('id-ID')}`);
   return amt;
@@ -312,63 +314,56 @@ function claimAllPendingIncome() {
   RESORT.totalEarned += total;
   Sound.chime();
   refreshTopBar();
-  updateClaimAllButton();
+  updateClaimAllBanner();
   saveGame(false);
   toast(`💰 Klaim Semua Berhasil: +Rp ${total.toLocaleString('id-ID')}`);
   return total;
 }
 
-function upgradeCabinLevel(cabinId) {
+function updateClaimAllBanner() {
+  const banner = document.getElementById('claim-all-banner');
+  const totalSpan = document.getElementById('claim-all-total');
+  if (!banner || !totalSpan) return;
+
+  const totalPending = cabins.reduce((sum, c) => sum + (c.pendingIncome || 0), 0);
+  if (totalPending > 0) {
+    totalSpan.innerText = `Rp ${totalPending.toLocaleString('id-ID')}`;
+    banner.style.display = 'block';
+  } else {
+    banner.style.display = 'none';
+  }
+}
+
+function upgradeCabinFloor(cabinId) {
   const cab = cabins.find(c => c.id === cabinId);
   if (!cab) return;
-  const curLvl = cab.level || 1;
-  if (curLvl >= MAX_HOUSE_LEVEL) {
-    return toast(`🏆 ${cab.id} sudah tingkat maksimal (Lv.${MAX_HOUSE_LEVEL})!`);
+  const curFloors = cab.floors || 1;
+  if (curFloors >= MAX_HOUSE_FLOORS) {
+    return toast(`🏆 ${cab.id} sudah mencapai batas tertinggi (${MAX_HOUSE_FLOORS} Lantai)!`);
   }
-  const cost = getHouseUpgradeCost(cab);
+  const cost = getFloorUpgradeCost(cab);
   if (RESORT.money < cost) {
-    return toast(`❌ Saldo kurang! Butuh Rp ${cost.toLocaleString('id-ID')} untuk upgrade ke Lv.${curLvl + 1}.`);
+    return toast(`❌ Saldo kurang! Butuh Rp ${cost.toLocaleString('id-ID')} untuk bangun Lantai ${curFloors + 1}.`);
   }
 
   RESORT.money -= cost;
   RESORT.totalSpent += cost;
-  cab.level = curLvl + 1;
-  const newMax = 4 + (cab.level - 1) * 2;
-  while (cab.slots.length < newMax) cab.slots.push(null);
+  cab.floors = curFloors + 1;
+  const targetSlots = cab.floors * 4;
+  while (cab.slots.length < targetSlots) cab.slots.push(null);
 
-  adjustReputation(0.1);
+  adjustReputation(0.15);
   Sound.build();
-  gainExp(35);
+  gainExp(45);
+  rebuildResortVisuals();
+  buildPinsUI();
   refreshTopBar();
   saveGame(false);
-  toast(`🏗️ ${cab.id} naik ke Lv.${cab.level}! Kapasitas ${newMax} slot & bonus tarif +12%.`);
+  toast(`🏢 ${cab.id} naik menjadi ${cab.floors} Lantai (${targetSlots} Kandang & bonus tarif +15%)!`);
   openCabinDetail(cabinId);
 }
 
-function updateClaimAllButton() {
-  const dock = document.getElementById('resort-dock');
-  if (!dock) return;
-
-  const readyCabins = cabins.filter(c => (c.pendingIncome || 0) > 0);
-  const totalPending = readyCabins.reduce((s, c) => s + c.pendingIncome, 0);
-  let btn = document.getElementById('btn-claim-all-income');
-
-  if (readyCabins.length >= 2 && totalPending > 0) {
-    if (!btn) {
-      btn = document.createElement('button');
-      btn.id = 'btn-claim-all-income';
-      btn.className = 'dock-tab btn-sage';
-      btn.style.background = '#16a34a';
-      btn.style.color = '#fff';
-      btn.onclick = claimAllPendingIncome;
-      dock.appendChild(btn);
-    }
-    btn.innerHTML = `<span>💵 Klaim Semua (Rp ${totalPending.toLocaleString('id-ID')})</span>`;
-  } else if (btn) {
-    btn.remove();
-  }
-}
-
+// ================= TAMU & MOBIL (RAMAI LANCAR, TIDAK SPAM MENUMPUK) =================
 function spawnIncomingGuest() {
   if (guestQueue.length >= 8) return;
   if (!isResortOpenHours()) return;
@@ -388,7 +383,7 @@ function spawnIncomingGuest() {
     icon: t.icon,
     color: t.color,
     carColor,
-    carX: -24,
+    carX: -28,
     rate: Math.round((t.rate + (sick ? 55000 : 0) + (needsGroom ? 40000 : 0)) * Math.max(0.8, repBonus)),
     days,
     sick,
@@ -430,15 +425,15 @@ renderer.toneMappingExposure = 1.08;
 const scene = new THREE.Scene();
 scene.background = new THREE.Color(0xbae6fd);
 
-let viewSize = 24;
+let viewSize = 25;
 const camera = new THREE.OrthographicCamera(
   -viewSize * (window.innerWidth / window.innerHeight) / 2,
   viewSize * (window.innerWidth / window.innerHeight) / 2,
-  viewSize / 2, -viewSize / 2, 0.1, 200
+  viewSize / 2, -viewSize / 2, 0.1, 220
 );
 
 let focusPoint = new THREE.Vector3(-1.5, 0, 1.5);
-const camVector = new THREE.Vector3(22, 20, 22);
+const camVector = new THREE.Vector3(24, 22, 24);
 camera.position.copy(focusPoint).add(camVector);
 camera.lookAt(focusPoint);
 
@@ -449,16 +444,16 @@ const ambientLight = new THREE.AmbientLight(0xfffbeb, 0.45);
 scene.add(ambientLight);
 
 const sunLight = new THREE.DirectionalLight(0xfef3c7, 0.95);
-sunLight.position.set(20, 32, 16);
+sunLight.position.set(22, 34, 18);
 sunLight.castShadow = true;
 sunLight.shadow.mapSize.width = 2048;
 sunLight.shadow.mapSize.height = 2048;
 sunLight.shadow.camera.near = 5;
-sunLight.shadow.camera.far = 90;
-sunLight.shadow.camera.left = -28;
-sunLight.shadow.camera.right = 28;
-sunLight.shadow.camera.top = 28;
-sunLight.shadow.camera.bottom = -28;
+sunLight.shadow.camera.far = 100;
+sunLight.shadow.camera.left = -34;
+sunLight.shadow.camera.right = 34;
+sunLight.shadow.camera.top = 34;
+sunLight.shadow.camera.bottom = -34;
 sunLight.shadow.bias = -0.0005;
 scene.add(sunLight);
 
@@ -566,40 +561,41 @@ function createPersonMesh(shirtColor, pantsColor, hasDog = false) {
 }
 
 function buildResortGrounds() {
+  // Lahan rumput diperluas (68 x 62) siap untuk ekspansi fitur baru
   const meadow = new THREE.Mesh(
-    new THREE.BoxGeometry(52, 0.8, 46),
+    new THREE.BoxGeometry(68, 0.8, 62),
     new THREE.MeshStandardMaterial({ map: Textures.grass(), roughness: 0.92 })
   );
-  meadow.position.set(-2, -0.4, 0);
+  meadow.position.set(0, -0.4, -2);
   meadow.receiveShadow = true;
   scene.add(meadow);
 
   const woodTex = Textures.woodPath();
-  const pathMain = new THREE.Mesh(new THREE.BoxGeometry(28, 0.84, 2.2), new THREE.MeshStandardMaterial({ map: woodTex, roughness: 0.75 }));
-  pathMain.position.set(-2.5, -0.38, 1.0);
+  const pathMain = new THREE.Mesh(new THREE.BoxGeometry(38, 0.84, 2.2), new THREE.MeshStandardMaterial({ map: woodTex, roughness: 0.75 }));
+  pathMain.position.set(1.5, -0.38, 1.0);
   pathMain.receiveShadow = true;
-  const pathCross = new THREE.Mesh(new THREE.BoxGeometry(2.4, 0.84, 17), new THREE.MeshStandardMaterial({ map: woodTex, roughness: 0.75 }));
-  pathCross.position.set(1.2, -0.38, -0.5);
+  const pathCross = new THREE.Mesh(new THREE.BoxGeometry(2.4, 0.84, 20), new THREE.MeshStandardMaterial({ map: woodTex, roughness: 0.75 }));
+  pathCross.position.set(1.2, -0.38, -1.5);
   pathCross.receiveShadow = true;
   scene.add(pathMain, pathCross);
 
   const sidewalk = new THREE.Mesh(
-    new THREE.BoxGeometry(52, 0.85, 2.0),
+    new THREE.BoxGeometry(68, 0.85, 2.0),
     new THREE.MeshStandardMaterial({ map: Textures.paving(), roughness: 0.8 })
   );
-  sidewalk.position.set(-2, -0.37, 11.8);
+  sidewalk.position.set(0, -0.37, 11.8);
   sidewalk.receiveShadow = true;
   scene.add(sidewalk);
 
   const driveway = new THREE.Mesh(
-    new THREE.BoxGeometry(52, 0.82, 4.2),
+    new THREE.BoxGeometry(68, 0.82, 4.2),
     new THREE.MeshStandardMaterial({ map: Textures.asphalt(), roughness: 0.85 })
   );
-  driveway.position.set(-2, -0.39, 14.8);
+  driveway.position.set(0, -0.39, 14.8);
   driveway.receiveShadow = true;
   scene.add(driveway);
 
-  for (let mx = -24; mx <= 20; mx += 3.2) {
+  for (let mx = -32; mx <= 32; mx += 3.2) {
     const stripe = new THREE.Mesh(new THREE.BoxGeometry(1.6, 0.83, 0.16), new THREE.MeshStandardMaterial({ color: 0xfafaf9 }));
     stripe.position.set(mx, -0.385, 14.8);
     scene.add(stripe);
@@ -643,8 +639,8 @@ function buildResortGrounds() {
   });
 
   const lampCoords = [
-    [-11.5, 1.0], [-4.5, 1.0], [3.5, 1.0], [10.5, 1.0],
-    [-4.5, -5.0], [4.5, -5.0], [-3.5, 11.1], [5.8, 11.1], [11.5, 11.1]
+    [-11.5, 1.0], [-4.5, 1.0], [3.5, 1.0], [11.5, 1.0], [18.5, 1.0],
+    [-4.5, -5.0], [4.5, -5.0], [-3.5, 11.1], [5.8, 11.1], [13.5, 11.1]
   ];
   lampCoords.forEach(([lx, lz]) => {
     const base = new THREE.Mesh(new THREE.CylinderGeometry(0.18, 0.25, 0.25, 12), new THREE.MeshStandardMaterial({ color: 0x1e293b }));
@@ -660,7 +656,7 @@ function buildResortGrounds() {
     streetLampLights.push(bulb);
   });
 
-  [[-3.2, 8.8], [5.5, 8.8], [-11.5, 8.8]].forEach(([bx, bz]) => {
+  [[-3.2, 8.8], [5.5, 8.8], [-11.5, 8.8], [13.5, 8.8]].forEach(([bx, bz]) => {
     const benchSeat = new THREE.Mesh(new THREE.BoxGeometry(1.5, 0.12, 0.55), new THREE.MeshStandardMaterial({ color: 0x92400e }));
     benchSeat.position.set(bx, 0.45, bz);
     benchSeat.castShadow = true;
@@ -710,7 +706,7 @@ function buildResortGrounds() {
     pedestrians.push({ mesh: pm, dir: wc.dir, speed: wc.speed });
   });
 
-  const treeCoords = [[-19, -12], [-11, -13], [10, -13], [17, -9], [18, 6], [-19, 9], [16, 10]];
+  const treeCoords = [[-22, -14], [-11, -15], [10, -15], [22, -12], [24, 6], [-23, 9], [21, 10]];
   treeCoords.forEach(([tx, tz], ti) => {
     const treeGrp = new THREE.Group();
     treeGrp.add(createSoftShadowBlob(1.7, 1.7));
@@ -816,6 +812,7 @@ function createDetailedPet3D(hexColor, sick = false, needsGroom = false) {
   return g;
 }
 
+// ================= BANGUNAN BERTINGKAT 3D (VERTICAL MULTI-FLOOR) =================
 function buildStyledPetHouse(cab, idx) {
   const unlocked = idx < RESORT.cabinsUnlocked;
   const grp = new THREE.Group();
@@ -823,7 +820,8 @@ function buildStyledPetHouse(cab, idx) {
 
   const W = 4.6;
   const D = 4.2;
-  const H = 2.1;
+  const FLOOR_H = 1.95;
+  const numFloors = Math.max(1, cab.floors || 1);
 
   const styleThemes = {
     cottage: { floor: 0xb45309, wallHex: '#ffedd5', wallLine: '#fed7aa', roofHex: '#f97316', roofDark: '#c2410c', frame: 0x78350f },
@@ -835,13 +833,13 @@ function buildStyledPetHouse(cab, idx) {
   };
   const theme = styleThemes[cab.style] || styleThemes.cottage;
 
-  const floor = new THREE.Mesh(
-    new THREE.BoxGeometry(W + 0.2, 0.24, D + 0.2),
+  const baseSlab = new THREE.Mesh(
+    new THREE.BoxGeometry(W + 0.25, 0.24, D + 0.25),
     new THREE.MeshStandardMaterial({ color: unlocked ? theme.floor : 0x9ca3af, roughness: 0.75 })
   );
-  floor.position.y = 0.12;
-  floor.receiveShadow = true;
-  grp.add(floor);
+  baseSlab.position.y = 0.12;
+  baseSlab.receiveShadow = true;
+  grp.add(baseSlab);
 
   if (!unlocked) {
     const signPost = new THREE.Mesh(new THREE.BoxGeometry(2.0, 1.15, 0.22), new THREE.MeshStandardMaterial({ color: 0x78716c }));
@@ -857,10 +855,11 @@ function buildStyledPetHouse(cab, idx) {
   const glassFrontMat = new THREE.MeshStandardMaterial({
     color: 0xe0f2fe,
     transparent: true,
-    opacity: 0.2,
+    opacity: 0.18,
     roughness: 0.08,
     depthWrite: false
   });
+  const slabMat = new THREE.MeshStandardMaterial({ color: theme.floor, roughness: 0.7, transparent: true, opacity: 0.85 });
   const roofTransMat = new THREE.MeshStandardMaterial({
     map: Textures.roofTiles(theme.roofHex, theme.roofDark),
     transparent: true,
@@ -870,108 +869,125 @@ function buildStyledPetHouse(cab, idx) {
   });
   const frameMat = new THREE.MeshStandardMaterial({ color: theme.frame, roughness: 0.5 });
 
-  const backWallLeft = new THREE.Mesh(new THREE.BoxGeometry(0.18, H, D), solidWallMat);
-  backWallLeft.position.set(-W / 2 + 0.09, H / 2 + 0.24, 0);
-  backWallLeft.castShadow = true;
+  // Susun lantai secara vertikal ke atas (f = 0, 1, 2)
+  for (let f = 0; f < numFloors; f++) {
+    const baseY = 0.24 + f * FLOOR_H;
 
-  const backWallRight = new THREE.Mesh(new THREE.BoxGeometry(W, H, 0.18), solidWallMat);
-  backWallRight.position.set(0, H / 2 + 0.24, -D / 2 + 0.09);
-  backWallRight.castShadow = true;
+    // Dak lantai pembatas antar tingkat (untuk lantai 2 ke atas)
+    if (f > 0) {
+      const midSlab = new THREE.Mesh(new THREE.BoxGeometry(W + 0.18, 0.14, D + 0.18), slabMat);
+      midSlab.position.y = baseY;
+      grp.add(midSlab);
+    }
 
-  const winPane = new THREE.Mesh(
-    new THREE.BoxGeometry(1.1, 0.75, 0.22),
-    new THREE.MeshStandardMaterial({ color: 0xfef08a, emissive: 0xf59e0b, emissiveIntensity: 0.3 })
-  );
-  winPane.position.set(-0.9, 1.35, -D / 2 + 0.09);
-  glowingWindows.push(winPane);
+    const backWallLeft = new THREE.Mesh(new THREE.BoxGeometry(0.18, FLOOR_H, D), solidWallMat);
+    backWallLeft.position.set(-W / 2 + 0.09, baseY + FLOOR_H / 2, 0);
+    backWallLeft.castShadow = true;
 
-  const frontGlassRight = new THREE.Mesh(new THREE.BoxGeometry(0.08, H, D), glassFrontMat);
-  frontGlassRight.position.set(W / 2 - 0.04, H / 2 + 0.24, 0);
+    const backWallRight = new THREE.Mesh(new THREE.BoxGeometry(W, FLOOR_H, 0.18), solidWallMat);
+    backWallRight.position.set(0, baseY + FLOOR_H / 2, -D / 2 + 0.09);
+    backWallRight.castShadow = true;
 
-  const frontGlassLeft = new THREE.Mesh(new THREE.BoxGeometry(W, H, 0.08), glassFrontMat);
-  frontGlassLeft.position.set(0, H / 2 + 0.24, D / 2 - 0.04);
+    const winPane = new THREE.Mesh(
+      new THREE.BoxGeometry(1.1, 0.68, 0.22),
+      new THREE.MeshStandardMaterial({ color: 0xfef08a, emissive: 0xf59e0b, emissiveIntensity: 0.3 })
+    );
+    winPane.position.set(-0.9, baseY + 1.05, -D / 2 + 0.09);
+    glowingWindows.push(winPane);
 
-  [[-W / 2 + 0.1, -D / 2 + 0.1], [W / 2 - 0.1, -D / 2 + 0.1], [-W / 2 + 0.1, D / 2 - 0.1], [W / 2 - 0.1, D / 2 - 0.1]].forEach(([px, pz]) => {
-    const pillar = new THREE.Mesh(new THREE.BoxGeometry(0.22, H, 0.22), frameMat);
-    pillar.position.set(px, H / 2 + 0.24, pz);
-    grp.add(pillar);
-  });
+    const frontGlassRight = new THREE.Mesh(new THREE.BoxGeometry(0.08, FLOOR_H, D), glassFrontMat);
+    frontGlassRight.position.set(W / 2 - 0.04, baseY + FLOOR_H / 2, 0);
 
-  const divX = new THREE.Mesh(new THREE.BoxGeometry(0.12, 0.62, D - 0.3), dividerMat);
-  divX.position.set(0, 0.55, 0);
-  const divZ = new THREE.Mesh(new THREE.BoxGeometry(W - 0.3, 0.62, 0.12), dividerMat);
-  divZ.position.set(0, 0.55, 0);
-  grp.add(backWallLeft, backWallRight, winPane, frontGlassRight, frontGlassLeft, divX, divZ);
+    const frontGlassLeft = new THREE.Mesh(new THREE.BoxGeometry(W, FLOOR_H, 0.08), glassFrontMat);
+    frontGlassLeft.position.set(0, baseY + FLOOR_H / 2, D / 2 - 0.04);
+
+    [[-W / 2 + 0.1, -D / 2 + 0.1], [W / 2 - 0.1, -D / 2 + 0.1], [-W / 2 + 0.1, D / 2 - 0.1], [W / 2 - 0.1, D / 2 - 0.1]].forEach(([px, pz]) => {
+      const pillar = new THREE.Mesh(new THREE.BoxGeometry(0.22, FLOOR_H, 0.22), frameMat);
+      pillar.position.set(px, baseY + FLOOR_H / 2, pz);
+      grp.add(pillar);
+    });
+
+    const divX = new THREE.Mesh(new THREE.BoxGeometry(0.1, 0.5, D - 0.3), dividerMat);
+    divX.position.set(0, baseY + 0.25, 0);
+    const divZ = new THREE.Mesh(new THREE.BoxGeometry(W - 0.3, 0.5, 0.1), dividerMat);
+    divZ.position.set(0, baseY + 0.25, 0);
+    grp.add(backWallLeft, backWallRight, winPane, frontGlassRight, frontGlassLeft, divX, divZ);
+
+    // 4 kandang & hewan di lantai f
+    KENNEL_OFFSETS.forEach((kOff, localIdx) => {
+      const slotIdx = f * 4 + localIdx;
+      const bed = new THREE.Mesh(
+        new THREE.CylinderGeometry(0.66, 0.7, 0.12, 16),
+        new THREE.MeshStandardMaterial({ color: kOff.bedColor, roughness: 0.85 })
+      );
+      bed.position.set(kOff.dx, baseY + 0.08, kOff.dz);
+
+      const bowlFood = new THREE.Mesh(
+        new THREE.CylinderGeometry(0.15, 0.19, 0.09, 12),
+        new THREE.MeshStandardMaterial({ color: 0x38bdf8 })
+      );
+      bowlFood.position.set(kOff.dx + 0.55, baseY + 0.06, kOff.dz + 0.45);
+      grp.add(bed, bowlFood);
+
+      const pet = cab.slots[slotIdx];
+      if (pet) {
+        const petMesh = createDetailedPet3D(pet.color, pet.sick, pet.needsGroom);
+        petMesh.position.set(kOff.dx - 0.05, baseY + 0.14, kOff.dz - 0.05);
+        petMesh.rotation.y = Math.PI / 4;
+        grp.add(petMesh);
+        idlePetMeshes.push({ mesh: petMesh, baseY: baseY + 0.14, phase: idx * 2 + slotIdx });
+      }
+    });
+  }
+
+  // Atap diletakkan tepat di atas lantai paling tinggi
+  const topY = 0.24 + numFloors * FLOOR_H;
 
   if (cab.style === 'cottage') {
     const roof = new THREE.Mesh(new THREE.ConeGeometry(3.45, 1.35, 4), roofTransMat);
-    roof.position.set(0, H + 0.9, 0);
+    roof.position.set(0, topY + 0.65, 0);
     roof.rotation.y = Math.PI / 4;
     const chimney = new THREE.Mesh(new THREE.BoxGeometry(0.45, 1.1, 0.45), new THREE.MeshStandardMaterial({ color: 0x9a3412 }));
-    chimney.position.set(-1.3, H + 1.0, -1.1);
+    chimney.position.set(-1.3, topY + 0.75, -1.1);
     grp.add(roof, chimney);
   } else if (cab.style === 'bamboo') {
     const roof = new THREE.Mesh(new THREE.CylinderGeometry(1.2, 3.4, 1.25, 4), roofTransMat);
-    roof.position.set(0, H + 0.85, 0);
+    roof.position.set(0, topY + 0.6, 0);
     roof.rotation.y = Math.PI / 4;
-    const bambooPole = new THREE.Mesh(new THREE.CylinderGeometry(0.14, 0.14, 2.5, 12), new THREE.MeshStandardMaterial({ color: 0x4d7c0f }));
-    bambooPole.position.set(-W / 2 - 0.18, 1.25, D / 2 - 0.2);
+    const bambooPole = new THREE.Mesh(new THREE.CylinderGeometry(0.14, 0.14, topY + 0.4, 12), new THREE.MeshStandardMaterial({ color: 0x4d7c0f }));
+    bambooPole.position.set(-W / 2 - 0.18, (topY + 0.4) / 2, D / 2 - 0.2);
     grp.add(roof, bambooPole);
   } else if (cab.style === 'aframe') {
     const prism = new THREE.Mesh(new THREE.CylinderGeometry(2.65, 2.65, D + 0.3, 3), roofTransMat);
     prism.rotation.x = Math.PI / 2;
-    prism.position.set(0, H + 0.95, 0);
+    prism.position.set(0, topY + 0.7, 0);
     grp.add(prism);
   } else if (cab.style === 'modern') {
     const flatRoof = new THREE.Mesh(new THREE.BoxGeometry(W + 0.5, 0.22, D + 0.5), roofTransMat);
-    flatRoof.position.set(0, H + 0.35, 0);
+    flatRoof.position.set(0, topY + 0.12, 0);
     const solarPanel = new THREE.Mesh(new THREE.BoxGeometry(1.6, 0.12, 1.2), new THREE.MeshStandardMaterial({ color: 0x1e3a8a, metalness: 0.5 }));
-    solarPanel.position.set(-1.0, H + 0.52, -1.0);
+    solarPanel.position.set(-1.0, topY + 0.28, -1.0);
     grp.add(flatRoof, solarPanel);
   } else if (cab.style === 'barn') {
     const barnRoof = new THREE.Mesh(new THREE.CylinderGeometry(2.4, 2.7, W + 0.2, 6), roofTransMat);
     barnRoof.rotation.z = Math.PI / 2;
-    barnRoof.position.set(0, H + 0.75, 0);
-    const silo = new THREE.Mesh(new THREE.CylinderGeometry(0.55, 0.55, 3.2, 16), new THREE.MeshStandardMaterial({ color: 0xd6d3d1 }));
-    silo.position.set(-W / 2 - 0.6, 1.6, -1.2);
+    barnRoof.position.set(0, topY + 0.55, 0);
+    const silo = new THREE.Mesh(new THREE.CylinderGeometry(0.55, 0.55, topY + 1.0, 16), new THREE.MeshStandardMaterial({ color: 0xd6d3d1 }));
+    silo.position.set(-W / 2 - 0.6, (topY + 1.0) / 2, -1.2);
     grp.add(barnRoof, silo);
   } else {
     const roof = new THREE.Mesh(new THREE.ConeGeometry(3.45, 1.35, 4), roofTransMat);
-    roof.position.set(0, H + 0.9, 0);
+    roof.position.set(0, topY + 0.65, 0);
     roof.rotation.y = Math.PI / 4;
-    const turret = new THREE.Mesh(new THREE.CylinderGeometry(0.65, 0.7, 3.6, 16), solidWallMat);
-    turret.position.set(-W / 2 - 0.4, 1.8, -D / 2 - 0.2);
+    const turret = new THREE.Mesh(new THREE.CylinderGeometry(0.65, 0.7, topY + 1.4, 16), solidWallMat);
+    turret.position.set(-W / 2 - 0.4, (topY + 1.4) / 2, -D / 2 - 0.2);
     const turretCap = new THREE.Mesh(new THREE.ConeGeometry(0.85, 1.1, 16), roofTransMat);
-    turretCap.position.set(-W / 2 - 0.4, 4.1, -D / 2 - 0.2);
+    turretCap.position.set(-W / 2 - 0.4, topY + 1.9, -D / 2 - 0.2);
     grp.add(roof, turret, turretCap);
   }
 
-  KENNEL_OFFSETS.forEach((kOff, sIdx) => {
-    const bed = new THREE.Mesh(
-      new THREE.CylinderGeometry(0.68, 0.72, 0.14, 16),
-      new THREE.MeshStandardMaterial({ color: kOff.bedColor, roughness: 0.85 })
-    );
-    bed.position.set(kOff.dx, 0.31, kOff.dz);
-
-    const bowlFood = new THREE.Mesh(
-      new THREE.CylinderGeometry(0.16, 0.2, 0.1, 12),
-      new THREE.MeshStandardMaterial({ color: 0x38bdf8 })
-    );
-    bowlFood.position.set(kOff.dx + 0.55, 0.29, kOff.dz + 0.45);
-    grp.add(bed, bowlFood);
-
-    const pet = cab.slots[sIdx];
-    if (pet) {
-      const petMesh = createDetailedPet3D(pet.color, pet.sick, pet.needsGroom);
-      petMesh.position.set(kOff.dx - 0.05, 0.38, kOff.dz - 0.05);
-      petMesh.rotation.y = Math.PI / 4;
-      grp.add(petMesh);
-      idlePetMeshes.push({ mesh: petMesh, baseY: 0.38, phase: idx * 2 + sIdx });
-    }
-  });
-
   registerClickable(grp, { type: 'cabin', cabinId: cab.id });
-  worldAnchors.push({ type: 'cabin', cabinId: cab.id, pos: new THREE.Vector3(cab.x, 3.9, cab.z) });
+  worldAnchors.push({ type: 'cabin', cabinId: cab.id, pos: new THREE.Vector3(cab.x, topY + 1.65, cab.z) });
 
   return grp;
 }
@@ -1135,7 +1151,7 @@ function rebuildResortVisuals() {
     pos: new THREE.Vector3(playX, 1.9, playZ)
   });
 
-  GameHooks.run('onBuildWorld', { dynamicLayer, worldAnchors });
+  GameHooks.run('onBuildWorld', { dynamicLayer, worldAnchors, registerClickable });
 }
 
 // ================= CAMERA CONTROLS & DIRECT 3D BUILDING CLICK =================
@@ -1160,9 +1176,21 @@ function handleDirectBuildingTap(clientX, clientY) {
   if (hits.length > 0) {
     const act = hits[0].object.userData.clickAction;
     if (!act) return;
-    if (act.type === 'cabin') openCabinDetail(act.cabinId);
-    else if (act.type === 'sheet') openSheet(act.tab);
-    else if (act.type === 'expand') openSheet('expand');
+    if (act.type === 'cabin') {
+      const cab = cabins.find(c => c.id === act.cabinId);
+      // Jika rumah punya uang mengendap, ketuk pertama langsung mencairkan kas rumah itu; ketuk berikutnya buka menu kamar
+      if (cab && cab.pendingIncome > 0) {
+        claimCabinIncome(cab.id);
+      } else {
+        openCabinDetail(act.cabinId);
+      }
+    } else if (act.type === 'sheet') {
+      openSheet(act.tab);
+    } else if (act.type === 'expand') {
+      openSheet('expand');
+    } else if (act.type === 'custom' && typeof act.fn === 'function') {
+      act.fn();
+    }
   }
 }
 
@@ -1214,7 +1242,7 @@ window.addEventListener('pointermove', e => {
     const pts = Array.from(activePointers.values());
     const dist = Math.hypot(pts[0].x - pts[1].x, pts[0].y - pts[1].y);
     const zoomFactor = initialPinchDist / Math.max(dist, 10);
-    viewSize = Math.max(12, Math.min(36, initialViewSize * zoomFactor));
+    viewSize = Math.max(12, Math.min(42, initialViewSize * zoomFactor));
     updateProj();
     return;
   }
@@ -1239,15 +1267,16 @@ window.addEventListener('pointermove', e => {
   focusPoint.addScaledVector(camRight, -dx * panSpeed);
   focusPoint.addScaledVector(camForward, dy * panSpeed);
 
-  focusPoint.x = Math.max(-18, Math.min(15, focusPoint.x));
-  focusPoint.z = Math.max(-12, Math.min(15, focusPoint.z));
+  // Batas kamera diperlebar agar seluruh lahan ekstensi bisa dijelajahi
+  focusPoint.x = Math.max(-24, Math.min(24, focusPoint.x));
+  focusPoint.z = Math.max(-20, Math.min(20, focusPoint.z));
 
   camera.position.copy(focusPoint).add(camVector);
 });
 
 canvas.addEventListener('wheel', e => {
   e.preventDefault();
-  viewSize = Math.max(12, Math.min(36, viewSize + e.deltaY * 0.014));
+  viewSize = Math.max(12, Math.min(42, viewSize + e.deltaY * 0.014));
   updateProj();
 }, { passive: false });
 
@@ -1260,7 +1289,7 @@ function updateProj() {
   camera.updateProjectionMatrix();
 }
 
-// ================= COMPACT ROOF LABELS =================
+// ================= COMPACT ROOF LABELS & FLOATING CASH POPUP =================
 const worldUI = document.getElementById('world-ui');
 let pinMap = {};
 
@@ -1313,25 +1342,31 @@ function updatePinsPosition() {
       const maxSlots = cab.slots.length;
       const occupied = cab.slots.filter(p => p !== null);
       const pending = cab.pendingIncome || 0;
-      const claimTag = pending > 0 ? ` • 💵Rp${Math.round(pending / 1000)}k` : '';
+      const cashPopupHTML = pending > 0 ? `<div class="pin-cash-badge">💵 +Rp ${pending.toLocaleString('id-ID')}</div>` : '';
 
       if (occupied.length === 0) {
-        item.el.className = pending > 0 ? 'cabin-pin' : 'cabin-pin vacant';
-        item.el.innerHTML = `<div class="pin-title">${cab.id} Lv.${cab.level || 1}${claimTag}</div><div class="pin-sub">0/${maxSlots} Kandang</div>`;
+        item.el.className = pending > 0 ? 'cabin-pin has-cash' : 'cabin-pin vacant';
+        item.el.innerHTML = `
+          <div class="pin-title">${cab.id} • ${cab.floors || 1} Lt</div>
+          <div class="pin-sub">0/${maxSlots} Kandang</div>
+          ${cashPopupHTML}
+        `;
       } else {
         const needCare = occupied.some(pt => pt.hunger <= CARE_THRESHOLD || pt.clean <= CARE_THRESHOLD || pt.sick || pt.needsGroom);
-        item.el.className = needCare ? 'cabin-pin urgent' : 'cabin-pin';
-        const icons = occupied.map(pt => pt.sick ? '🩺' : (pt.needsGroom ? '🛁' : (pt.hunger <= CARE_THRESHOLD ? '🐟' : pt.icon))).join(' ');
+        item.el.className = `${needCare ? 'cabin-pin urgent' : 'cabin-pin'}${pending > 0 ? ' has-cash' : ''}`;
+        const icons = occupied.slice(0, 6).map(pt => pt.sick ? '🩺' : (pt.needsGroom ? '🛁' : (pt.hunger <= CARE_THRESHOLD ? '🐟' : pt.icon))).join(' ');
+        const extra = occupied.length > 6 ? ` +${occupied.length - 6}` : '';
         item.el.innerHTML = `
-          <div class="pin-title">${cab.id} Lv.${cab.level || 1} (${occupied.length}/${maxSlots})${claimTag}</div>
-          <div class="pin-sub">${icons}</div>
+          <div class="pin-title">${cab.id} • ${cab.floors || 1} Lt (${occupied.length}/${maxSlots})</div>
+          <div class="pin-sub">${icons}${extra}</div>
+          ${cashPopupHTML}
         `;
       }
     }
   });
 }
 
-// ================= INTERACTIVE MULTI-SLOT HOUSE MENU, UPGRADE & GROOMING =================
+// ================= INTERACTIVE MULTI-FLOOR HOUSE MENU, UPGRADE & GROOMING =================
 let groomProgress = 0;
 
 function openCabinDetail(cabinId) {
@@ -1339,16 +1374,16 @@ function openCabinDetail(cabinId) {
   if (!cab) return;
   groomProgress = 0;
 
-  const curLvl = cab.level || 1;
+  const curFloors = cab.floors || 1;
   const maxSlots = cab.slots.length;
   const occupiedCount = cab.slots.filter(p => p !== null).length;
   const pending = cab.pendingIncome || 0;
-  const upgCost = getHouseUpgradeCost(cab);
+  const upgCost = getFloorUpgradeCost(cab);
 
-  document.getElementById('sheet-title').innerText = `🏡 ${cab.id} (${cab.title} • Lv.${curLvl}) — ${occupiedCount}/${maxSlots} Kandang`;
+  document.getElementById('sheet-title').innerText = `🏡 ${cab.id} (${cab.title} • ${curFloors} Lantai) — ${occupiedCount}/${maxSlots} Kandang`;
 
   const slotsHTML = cab.slots.map((pet, sIdx) => {
-    const label = KENNEL_OFFSETS[sIdx] ? KENNEL_OFFSETS[sIdx].label : `Kandang ${sIdx + 1}`;
+    const label = getSlotLabel(sIdx);
     if (!pet) {
       return `
         <div class="item-row" style="background:#fafaf9;">
@@ -1363,6 +1398,9 @@ function openCabinDetail(cabinId) {
       `;
     }
 
+    const needFeed = pet.hunger <= CARE_THRESHOLD;
+    const needClean = pet.clean <= CARE_THRESHOLD;
+
     return `
       <div class="item-row" style="flex-direction:column; align-items:stretch; gap:8px;">
         <div style="display:flex; justify-content:space-between; align-items:center;">
@@ -1374,8 +1412,8 @@ function openCabinDetail(cabinId) {
           <small><strong>Rp ${pet.rate.toLocaleString('id-ID')}/hr</strong> • Sisa ${pet.days}h</small>
         </div>
         <div style="font-size:12px; color:#57534e;">
-          🐟 Kenyang: <strong>${Math.round(pet.hunger)}%</strong> &nbsp;|&nbsp;
-          ✨ Bersih: <strong>${Math.round(pet.clean)}%</strong> &nbsp;|&nbsp;
+          🐟 Kenyang: <strong style="color:${needFeed ? '#dc2626' : '#15803d'};">${Math.round(pet.hunger)}%</strong> &nbsp;|&nbsp;
+          ✨ Bersih: <strong style="color:${needClean ? '#dc2626' : '#15803d'};">${Math.round(pet.clean)}%</strong> &nbsp;|&nbsp;
           ❤️ Medis: <strong>${pet.sick ? 'Perlu Klinik Vet' : 'Sehat'}</strong>
         </div>
         <div style="display:flex; flex-wrap:wrap; gap:6px;">
@@ -1392,18 +1430,18 @@ function openCabinDetail(cabinId) {
     <div class="item-row" style="background:#fffbeb; border-color:#f59e0b; flex-wrap:wrap;">
       <div>
         <strong>💵 Kas Mengendap Rumah: Rp ${pending.toLocaleString('id-ID')}</strong><br/>
-        <small>Tingkat Lv.${curLvl}/${MAX_HOUSE_LEVEL} (Bonus tarif +${(curLvl - 1) * 12}% • Kapasitas ${maxSlots} kandang)</small>
+        <small>Bangunan ${curFloors}/${MAX_HOUSE_FLOORS} Lantai (Bonus tarif +${(curFloors - 1) * 15}% • Kapasitas ${maxSlots} kandang)</small>
       </div>
       <div style="display:flex; gap:6px; flex-wrap:wrap;">
         ${pending > 0 ? `<button class="btn-resort btn-sage" onclick="claimCabinIncome('${cab.id}'); openCabinDetail('${cab.id}');">Klaim Kas</button>` : ''}
-        <button class="btn-resort" ${curLvl >= MAX_HOUSE_LEVEL ? 'disabled' : ''} onclick="upgradeCabinLevel('${cab.id}')">
-          ${curLvl >= MAX_HOUSE_LEVEL ? 'Max Lv' : `⬆ Lv.${curLvl + 1} (Rp ${upgCost.toLocaleString('id-ID')})`}
+        <button class="btn-resort" ${curFloors >= MAX_HOUSE_FLOORS ? 'disabled' : ''} onclick="upgradeCabinFloor('${cab.id}')">
+          ${curFloors >= MAX_HOUSE_FLOORS ? 'Max 3 Lantai' : `🏢 Tambah Lantai ${curFloors + 1} (Rp ${upgCost.toLocaleString('id-ID')})`}
         </button>
       </div>
     </div>
     <div style="display:flex; gap:8px; margin-bottom:10px;">
-      <button class="btn-resort" style="flex:1;" onclick="careAllInHouse('${cab.id}', 'feed')">🐟 Beri Makan Serumah</button>
-      <button class="btn-resort btn-sage" style="flex:1;" onclick="careAllInHouse('${cab.id}', 'clean')">✨ Bersihkan Serumah</button>
+      <button class="btn-resort" style="flex:1;" onclick="careAllInHouse('${cab.id}', 'feed')">🐟 Makan Lapar (&le;40%)</button>
+      <button class="btn-resort btn-sage" style="flex:1;" onclick="careAllInHouse('${cab.id}', 'clean')">✨ Bersih Kotor (&le;40%)</button>
     </div>
     ${slotsHTML}
     <div id="groom-area"></div>
@@ -1415,7 +1453,7 @@ function openAssignToKennel(cabinId, slotIdx) {
   const cab = cabins.find(c => c.id === cabinId);
   if (!cab || guestQueue.length === 0) return;
 
-  const label = KENNEL_OFFSETS[slotIdx] ? KENNEL_OFFSETS[slotIdx].label : `Kandang ${slotIdx + 1}`;
+  const label = getSlotLabel(slotIdx);
   document.getElementById('sheet-title').innerText = `Pilih Tamu ke ${cabinId} (${label})`;
   document.getElementById('sheet-body').innerHTML = guestQueue.map((g, idx) => `
     <div class="item-row">
@@ -1446,8 +1484,9 @@ function assignGuestToSlot(qId, cabinId, slotIdx) {
   };
   Sound.purr(); gainExp(25); updateGuestBadge();
   rebuildResortVisuals(); buildPinsUI(); refreshTopBar();
+  saveGame(false);
   openCabinDetail(cabinId);
-  toast(`✅ ${g.name} masuk ${cabinId} (Kandang ${slotIdx + 1}), mobil pemiliknya jalan pulang!`);
+  toast(`✅ ${g.name} masuk ${cabinId} (${getSlotLabel(slotIdx)}), mobil pemiliknya jalan pulang!`);
 }
 
 function startGroomMiniGame(cabinId, slotIdx) {
@@ -1455,7 +1494,7 @@ function startGroomMiniGame(cabinId, slotIdx) {
   groomProgress = 0;
   document.getElementById('groom-area').innerHTML = `
     <div class="groom-box">
-      <strong>🫧 Salon Grooming (Kandang ${slotIdx + 1})</strong>
+      <strong>🫧 Salon Grooming (${getSlotLabel(slotIdx)})</strong>
       <p style="font-size:12px; color:#15803d; margin-top:4px;">Gosok bulu sampai bersih berkilau untuk naikkan tarif +Rp 25.000/hr!</p>
       <div class="groom-bar-bg"><div id="groom-fill" class="groom-bar-fill"></div></div>
       <button class="btn-resort btn-sage" onclick="scrubPet('${cabinId}', ${slotIdx})">🧽 Gosok & Bilas Bulu!</button>
@@ -1481,6 +1520,7 @@ function scrubPet(cabinId, slotIdx) {
       Sound.chime();
       gainExp(30);
       rebuildResortVisuals(); buildPinsUI(); refreshTopBar();
+      saveGame(false);
       toast(`✨ ${pet.name} selesai grooming! Tarif naik +Rp 25rb/hr!`);
       openCabinDetail(cabinId);
     }
@@ -1493,12 +1533,14 @@ function careKennel(cabinId, slotIdx, mode) {
   if (!pet) return;
 
   if (mode === 'feed') {
+    if (pet.hunger > CARE_THRESHOLD) return toast(`🐟 ${pet.name} masih kenyang (${Math.round(pet.hunger)}%), baru makan saat ≤40%!`);
     if (RESORT.foodStock <= 0) return toast('❌ Stok pakan habis! Klik Pet Shop untuk restock.');
     RESORT.foodStock--; pet.hunger = 100; Sound.purr();
     toast(`🐟 ${pet.name} makan dengan lahap!`);
   } else if (mode === 'clean') {
+    if (pet.clean > CARE_THRESHOLD) return toast(`✨ Kandang masih bersih (${Math.round(pet.clean)}%), baru dibersihkan saat ≤40%!`);
     pet.clean = 100; Sound.chime();
-    toast(`✨ Kandang ${slotIdx + 1} bersih berkilau!`);
+    toast(`✨ ${getSlotLabel(slotIdx)} bersih berkilau!`);
   } else if (mode === 'heal') {
     if (!RESORT.hasVetClinic) return toast('🔒 Bangun Klinik Vet dulu di menu Bangun & Upgrade!');
     if (RESORT.medStock <= 0) return toast('❌ Stok obat klinik habis!');
@@ -1511,6 +1553,7 @@ function careKennel(cabinId, slotIdx, mode) {
     toast(`🩺 ${pet.name} ditangani dokter & sembuh total!`);
   }
   refreshTopBar();
+  saveGame(false);
   openCabinDetail(cabinId);
 }
 
@@ -1518,39 +1561,40 @@ function careAllInHouse(cabinId, mode) {
   const cab = cabins.find(c => c.id === cabinId);
   if (!cab) return;
   if (mode === 'feed') {
-    const hungry = cab.slots.filter(p => p && p.hunger <= 95);
-    if (hungry.length === 0) return toast('🐟 Semua hewan di rumah ini masih kenyang!');
+    const hungry = cab.slots.filter(p => p && p.hunger <= CARE_THRESHOLD);
+    if (hungry.length === 0) return toast('🐟 Belum ada anabul yang lapar (≤40%) di rumah ini!');
     if (RESORT.foodStock < hungry.length) return toast('❌ Stok pakan tidak cukup!');
     RESORT.foodStock -= hungry.length;
     hungry.forEach(p => p.hunger = 100);
     Sound.purr();
-    toast(`🐟 Memberi makan ${hungry.length} hewan di ${cabinId}!`);
+    toast(`🐟 Memberi makan ${hungry.length} hewan lapar di ${cabinId}!`);
   } else if (mode === 'clean') {
-    const dirty = cab.slots.filter(p => p && p.clean <= 95);
-    if (dirty.length === 0) return toast('✨ Semua kandang di rumah ini sudah bersih!');
+    const dirty = cab.slots.filter(p => p && p.clean <= CARE_THRESHOLD);
+    if (dirty.length === 0) return toast('✨ Semua kandang di rumah ini masih bersih (>40%)!');
     dirty.forEach(p => p.clean = 100);
     Sound.chime();
-    toast(`✨ ${dirty.length} kandang di ${cabinId} dibersihkan!`);
+    toast(`✨ ${dirty.length} kandang kotor di ${cabinId} dibersihkan!`);
   }
   refreshTopBar();
+  saveGame(false);
   openCabinDetail(cabinId);
 }
 
 function feedAllCabins() {
   const hungry = getAllOccupiedPets().filter(x => x.pet.hunger <= CARE_THRESHOLD);
-  if (hungry.length === 0) return toast('🐟 Tidak ada hewan yang lapar (<= 40%) saat ini!');
+  if (hungry.length === 0) return toast('🐟 Tidak ada hewan yang lapar (≤40%) saat ini!');
   if (RESORT.foodStock < hungry.length) return toast('❌ Stok pakan tidak cukup!');
   RESORT.foodStock -= hungry.length;
   hungry.forEach(x => x.pet.hunger = 100);
-  Sound.purr(); refreshTopBar();
-  toast(`🐟 Memberi makan ${hungry.length} hewan yang lapar sekaligus!`);
+  Sound.purr(); refreshTopBar(); saveGame(false);
+  toast(`🐟 Memberi makan ${hungry.length} hewan lapar sekaligus!`);
 }
 
 function cleanAllCabins() {
   const dirty = getAllOccupiedPets().filter(x => x.pet.clean <= CARE_THRESHOLD);
-  if (dirty.length === 0) return toast('✨ Tidak ada kandang yang kotor (<= 40%) saat ini!');
+  if (dirty.length === 0) return toast('✨ Tidak ada kandang yang kotor (≤40%) saat ini!');
   dirty.forEach(x => x.pet.clean = 100);
-  Sound.chime();
+  Sound.chime(); saveGame(false);
   toast(`✨ ${dirty.length} kandang kotor dibersihkan sekaligus!`);
 }
 
@@ -1591,15 +1635,26 @@ function openSheet(tab) {
   }
 
   if (tab === 'cabins') {
-    title.innerText = '🏡 Daftar Rumah Villa, Tingkat & Kas Mengendap';
-    body.innerHTML = cabins.slice(0, RESORT.cabinsUnlocked).map(c => {
+    const totalPending = cabins.reduce((s, c) => s + (c.pendingIncome || 0), 0);
+    title.innerText = '🏡 Daftar Rumah Bertingkat & Kas Mengendap';
+    const claimAllHeader = totalPending > 0 ? `
+      <div class="item-row" style="background:#dcfce7; border-color:#16a34a;">
+        <div>
+          <strong>💰 Total Kas Mengendap: Rp ${totalPending.toLocaleString('id-ID')}</strong><br/>
+          <small>Klik klaim per rumah atau cairkan semua sekaligus.</small>
+        </div>
+        <button class="btn-resort btn-sage" onclick="claimAllPendingIncome(); openSheet('cabins');">Klaim Semua</button>
+      </div>
+    ` : '';
+
+    body.innerHTML = claimAllHeader + cabins.slice(0, RESORT.cabinsUnlocked).map(c => {
       const occ = c.slots.filter(p => p !== null).length;
       const pending = c.pendingIncome || 0;
-      const lvl = c.level || 1;
+      const fl = c.floors || 1;
       return `
         <div class="item-row" style="flex-wrap:wrap;">
           <div>
-            <strong>${c.id} Lv.${lvl} — ${c.title} (${occ}/${c.slots.length} Kandang)</strong><br/>
+            <strong>${c.id} (${fl} Lantai) — ${c.title} (${occ}/${c.slots.length} Kandang)</strong><br/>
             <small>${occ > 0 ? c.slots.filter(Boolean).map(p => `${p.icon} ${p.name}`).join(', ') : 'Semua kandang kosong'}</small>
             ${pending > 0 ? `<br/><small style="color:#15803d; font-weight:800;">💵 Kas Mengendap: Rp ${pending.toLocaleString('id-ID')}</small>` : ''}
           </div>
@@ -1618,7 +1673,7 @@ function openSheet(tab) {
     const nextHouse = CABIN_SLOTS[RESORT.cabinsUnlocked];
     body.innerHTML = `
       <div class="item-row">
-        <div><strong>🏡 Bangun ${nextHouse ? `${nextHouse.id} (${nextHouse.title})` : 'Rumah Villa'} (${RESORT.cabinsUnlocked}/6)</strong><br/><small>Menambah +4 kandang baru berarsitektur unik.</small></div>
+        <div><strong>🏡 Bangun ${nextHouse ? `${nextHouse.id} (${nextHouse.title})` : 'Rumah Villa'} (${RESORT.cabinsUnlocked}/6)</strong><br/><small>Menambah rumah baru (bisa di-upgrade bertingkat sampai 3 lantai / 12 kandang).</small></div>
         <button class="btn-resort btn-coral" ${RESORT.cabinsUnlocked >= 6 ? 'disabled' : ''} onclick="buyExpansion('cabin', ${nextCabCost})">${RESORT.cabinsUnlocked >= 6 ? 'Maksimal' : 'Rp ' + nextCabCost.toLocaleString('id-ID')}</button>
       </div>
       <div class="item-row">
@@ -1686,7 +1741,7 @@ function closeSheet() {
 
 function checkInPet(qId) {
   const target = findFirstEmptySlot();
-  if (!target) return toast('❌ Semua kandang penuh! Bangun Rumah baru dulu.');
+  if (!target) return toast('❌ Semua kandang penuh! Upgrade lantai rumah atau bangun rumah baru.');
   const idx = guestQueue.findIndex(g => g.id === qId);
   if (idx === -1) return;
 
@@ -1699,9 +1754,9 @@ function checkInPet(qId) {
     sick: g.sick, needsGroom: g.needsGroom
   };
   Sound.purr(); gainExp(25); updateGuestBadge();
-  rebuildResortVisuals(); buildPinsUI(); refreshTopBar();
+  rebuildResortVisuals(); buildPinsUI(); refreshTopBar(); saveGame(false);
   openSheet('guests');
-  toast(`✅ ${g.name} masuk ${target.cab.id}, mobil pemiliknya jalan pulang!`);
+  toast(`✅ ${g.name} masuk ${target.cab.id} (${getSlotLabel(target.slotIdx)}), mobil pemiliknya jalan pulang!`);
 }
 
 function buyExpansion(type, cost) {
@@ -1712,7 +1767,7 @@ function buyExpansion(type, cost) {
   if (type === 'play') RESORT.hasPlayground = true;
   adjustReputation(0.2);
   Sound.build(); gainExp(50);
-  rebuildResortVisuals(); buildPinsUI(); refreshTopBar();
+  rebuildResortVisuals(); buildPinsUI(); refreshTopBar(); saveGame(false);
   openSheet('expand');
   toast('🎉 Fasilitas baru selesai dibangun!');
 }
@@ -1723,13 +1778,13 @@ function buySupply(type, cost) {
   if (type === 'food') RESORT.foodStock += 10;
   if (type === 'med') RESORT.medStock += 5;
   if (type === 'soap') RESORT.soapStock += 5;
-  Sound.chime(); refreshTopBar(); openSheet('supplies');
+  Sound.chime(); refreshTopBar(); saveGame(false); openSheet('supplies');
   toast('✅ Suplai ditambahkan!');
 }
 
 function claimQuest() {
   RESORT.money += 200000; RESORT.totalEarned += 200000; RESORT.questDone = true;
-  Sound.chime(); gainExp(50); refreshTopBar(); openSheet('quests');
+  Sound.chime(); gainExp(50); refreshTopBar(); saveGame(false); openSheet('quests');
   toast('🎁 Hadiah misi Rp 200.000 diterima!');
 }
 
@@ -1828,7 +1883,7 @@ function refreshTopBar() {
   document.getElementById('ui-med').innerText = RESORT.medStock;
   document.getElementById('ui-soap').innerText = RESORT.soapStock;
   updateGuestBadge();
-  updateClaimAllButton();
+  updateClaimAllBanner();
 }
 
 function toast(text) {
@@ -1885,7 +1940,7 @@ setInterval(() => {
 
     if (totalDeposited > 0) {
       Sound.chime();
-      toast(`💵 Pendapatan harian masuk ke kas rumah (+Rp ${totalDeposited.toLocaleString('id-ID')}). Klik rumah untuk klaim!`);
+      toast(`💵 Pendapatan harian masuk ke kas rumah (+Rp ${totalDeposited.toLocaleString('id-ID')}). Ketuk rumah untuk klaim!`);
     }
 
     GameHooks.run('onDayPass', { RESORT, cabins });
@@ -1903,17 +1958,18 @@ setInterval(() => {
     }
   }
 
+  // Mobil tamu datang lebih ramai & lancar (setiap 3-6 tick) selama antrean < 8
   nextArrivalCountdown--;
   if (nextArrivalCountdown <= 0) {
     spawnIncomingGuest();
-    const baseDelay = Math.max(5, Math.round(13 - RESORT.reputation * 1.4));
-    nextArrivalCountdown = baseDelay + Math.floor(Math.random() * 4);
+    const baseDelay = Math.max(3, Math.round(7 - RESORT.reputation * 0.6));
+    nextArrivalCountdown = baseDelay + Math.floor(Math.random() * 3);
   }
 
   if (guestQueue.length > 0) {
     let leftCount = 0;
     for (let i = guestQueue.length - 1; i >= 0; i--) {
-      guestQueue[i].patience -= 3.5;
+      guestQueue[i].patience -= 3.2;
       if (guestQueue[i].patience <= 0) {
         const gone = guestQueue.splice(i, 1)[0];
         releaseCarFromQueue(gone);
@@ -1950,18 +2006,27 @@ setInterval(() => {
   refreshTopBar();
 }, 1300);
 
-// Auto-save berkala tiap 15 detik + sinkron cloud jika tersedia
+// Full Auto-Save otomatis setiap 10 detik (Lokal + Cloud)
 setInterval(() => {
   saveGame(false);
   if (typeof window.syncCloudSave === 'function') {
     window.syncCloudSave(false);
   }
-}, 15000);
+}, 10000);
 
-// ================= SAVE & LOAD (ANTI-RESET & AUTO-MIGRATE) =================
+// ================= SAVE & LOAD (FULL AUTO-SAVE) =================
 const MASTER_SAVE_KEY = 'klinik_meong_master_save';
 
-function saveGame(notify = true) {
+function pulseAutoSaveBadge() {
+  const badge = document.getElementById('ui-autosave');
+  if (!badge) return;
+  badge.innerText = '● Tersimpan';
+  setTimeout(() => {
+    badge.innerText = '● Auto-Save';
+  }, 1500);
+}
+
+function saveGame(notify = false) {
   GameHooks.run('onSave', RESORT.addonsData);
   const payload = JSON.stringify({ resort: RESORT, cabins });
   localStorage.setItem(MASTER_SAVE_KEY, payload);
@@ -1971,6 +2036,7 @@ function saveGame(notify = true) {
     day: RESORT.day,
     updatedAt: new Date().toISOString()
   }));
+  pulseAutoSaveBadge();
   if (notify) {
     toast('💾 Progres resort tersimpan!');
     if (typeof window.syncCloudSave === 'function') {
@@ -2042,7 +2108,7 @@ function animate() {
   for (let i = leavingCarMeshes.length - 1; i >= 0; i--) {
     const cm = leavingCarMeshes[i];
     cm.position.x += dt * 14;
-    if (cm.position.x > 28) {
+    if (cm.position.x > 34) {
       scene.remove(cm);
       leavingCarMeshes.splice(i, 1);
     }
@@ -2072,8 +2138,8 @@ function animate() {
   pedestrians.forEach(p => {
     p.mesh.position.x += p.dir * p.speed * dt;
     p.mesh.position.y = Math.abs(Math.sin(t * 7)) * 0.05;
-    if (p.dir > 0 && p.mesh.position.x > 23) p.mesh.position.x = -23;
-    if (p.dir < 0 && p.mesh.position.x < -23) p.mesh.position.x = 23;
+    if (p.dir > 0 && p.mesh.position.x > 30) p.mesh.position.x = -30;
+    if (p.dir < 0 && p.mesh.position.x < -30) p.mesh.position.x = 30;
   });
 
   idlePetMeshes.forEach((p, idx) => {
