@@ -9,7 +9,6 @@ let currentUser = null;
 let currentProfile = null;
 let isRegisterMode = false;
 
-// Inisialisasi UI & Koneksi Supabase
 window.addEventListener('DOMContentLoaded', () => {
     injectMabarUI();
     initSupabase();
@@ -25,22 +24,38 @@ function injectMabarUI() {
             font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
         }
         .km-auth-box {
-            background: #1e293b; color: #f8fafc; padding: 28px; border-radius: 18px;
+            background: #1e293b; color: #f8fafc; padding: 26px; border-radius: 18px;
             width: 90%; max-width: 360px; box-shadow: 0 20px 40px rgba(0,0,0,0.5);
             border: 1px solid #334155; text-align: center;
         }
         .km-auth-box h2 { margin: 0 0 6px; color: #38bdf8; font-size: 22px; }
-        .km-auth-box p { margin: 0 0 18px; color: #94a3b8; font-size: 13px; }
+        .km-auth-box p { margin: 0 0 16px; color: #94a3b8; font-size: 13px; }
+        .km-btn-google {
+            width: 100%; padding: 11px; border: none; border-radius: 10px;
+            background: #ffffff; color: #1e293b; font-weight: bold; font-size: 14px;
+            cursor: pointer; display: flex; align-items: center; justify-content: center; gap: 10px;
+            box-shadow: 0 2px 6px rgba(0,0,0,0.2);
+        }
+        .km-btn-google:hover { background: #f1f5f9; }
+        .km-divider {
+            display: flex; align-items: center; text-align: center; color: #64748b;
+            font-size: 11px; margin: 14px 0;
+        }
+        .km-divider::before, .km-divider::after {
+            content: ''; flex: 1; border-bottom: 1px solid #334155;
+        }
+        .km-divider:not(:empty)::before { margin-right: .75em; }
+        .km-divider:not(:empty)::after { margin-left: .75em; }
         .km-input {
-            width: 100%; box-sizing: border-box; padding: 11px 14px; margin-bottom: 12px;
+            width: 100%; box-sizing: border-box; padding: 11px 14px; margin-bottom: 10px;
             border-radius: 10px; border: 1px solid #475569; background: #0f172a;
             color: #fff; font-size: 14px; outline: none;
         }
         .km-input:focus { border-color: #38bdf8; }
         .km-btn {
-            width: 100%; padding: 12px; border: none; border-radius: 10px;
+            width: 100%; padding: 11px; border: none; border-radius: 10px;
             background: linear-gradient(135deg, #0ea5e9, #2563eb); color: #fff;
-            font-weight: bold; font-size: 14px; cursor: pointer; margin-top: 4px;
+            font-weight: bold; font-size: 14px; cursor: pointer; margin-top: 2px;
         }
         .km-btn:hover { opacity: 0.92; }
         .km-btn-guest {
@@ -49,7 +64,7 @@ function injectMabarUI() {
         }
         .km-switch { margin-top: 14px; font-size: 13px; color: #94a3b8; }
         .km-switch span { color: #38bdf8; cursor: pointer; font-weight: bold; text-decoration: underline; }
-        .km-err { color: #f87171; font-size: 12px; margin-bottom: 10px; min-height: 16px; }
+        .km-err { color: #f87171; font-size: 12px; margin-bottom: 8px; min-height: 16px; }
 
         /* Widget Mabar & Leaderboard */
         #km-mabar-widget {
@@ -57,9 +72,7 @@ function injectMabarUI() {
             display: flex; flex-direction: column; gap: 8px;
             font-family: 'Segoe UI', sans-serif;
         }
-        .km-mabar-bar {
-            display: flex; gap: 6px; flex-wrap: wrap;
-        }
+        .km-mabar-bar { display: flex; gap: 6px; flex-wrap: wrap; }
         .km-pill-btn {
             background: rgba(15, 23, 42, 0.85); color: #f8fafc; border: 1px solid #334155;
             padding: 7px 12px; border-radius: 20px; font-size: 12px; font-weight: 600;
@@ -83,9 +96,7 @@ function injectMabarUI() {
         }
         .km-chat-msg { background: #1e293b; padding: 6px 10px; border-radius: 8px; line-height: 1.35; }
         .km-chat-msg b { color: #38bdf8; }
-        .km-chat-form {
-            display: flex; border-top: 1px solid #334155; padding: 6px; gap: 6px;
-        }
+        .km-chat-form { display: flex; border-top: 1px solid #334155; padding: 6px; gap: 6px; }
         .km-chat-form input {
             flex: 1; background: #0f172a; border: 1px solid #334155; color: #fff;
             border-radius: 8px; padding: 6px 10px; font-size: 12px; outline: none;
@@ -101,13 +112,25 @@ function injectMabarUI() {
     `;
     document.head.appendChild(style);
 
-    // Modal Login / Daftar
     const authHTML = `
         <div id="km-auth-overlay">
             <div class="km-auth-box">
                 <h2>🐾 Klinik Meong Online</h2>
-                <p id="km-auth-subtitle">Masuk untuk simpan progres & mabar bareng!</p>
+                <p id="km-auth-subtitle">Simpan progres klinikmu & mabar bareng!</p>
                 <div class="km-err" id="km-auth-err"></div>
+                
+                <button class="km-btn-google" onclick="loginWithGoogle()">
+                    <svg width="18" height="18" viewBox="0 0 48 48">
+                        <path fill="#EA4335" d="M24 9.5c3.54 0 6.71 1.22 9.21 3.6l6.85-6.85C35.9 2.38 30.47 0 24 0 14.62 0 6.51 5.38 2.56 13.22l7.98 6.19C12.43 13.72 17.74 9.5 24 9.5z"/>
+                        <path fill="#4285F4" d="M46.98 24.55c0-1.57-.15-3.09-.38-4.55H24v9.02h12.94c-.58 2.96-2.26 5.48-4.78 7.18l7.73 6c4.51-4.18 7.09-10.36 7.09-17.65z"/>
+                        <path fill="#FBBC05" d="M10.53 28.59c-.48-1.45-.76-2.99-.76-4.59s.27-3.14.76-4.59l-7.98-6.19C.92 16.46 0 20.12 0 24c0 3.88.92 7.54 2.56 10.78l7.97-6.19z"/>
+                        <path fill="#34A853" d="M24 48c6.48 0 11.93-2.13 15.89-5.81l-7.73-6c-2.15 1.45-4.92 2.3-8.16 2.3-6.26 0-11.57-4.22-13.47-9.91l-7.98 6.19C6.51 42.62 14.62 48 24 48z"/>
+                    </svg>
+                    Masuk dengan Google
+                </button>
+
+                <div class="km-divider">atau pakai username</div>
+
                 <input type="text" id="km-username" class="km-input" placeholder="Username (contoh: DokterMeong)" maxlength="18" />
                 <input type="password" id="km-password" class="km-input" placeholder="Password (min. 6 karakter)" />
                 <button class="km-btn" id="km-submit-btn" onclick="handleAuthSubmit()">Masuk ke Klinik</button>
@@ -151,18 +174,33 @@ function injectMabarUI() {
 }
 
 async function initSupabase() {
-    if (!window.supabase) {
-        console.error('SDK Supabase belum dimuat di index.html');
-        return;
-    }
+    if (!window.supabase) return;
     sbClient = window.supabase.createClient(SUPABASE_URL, SUPABASE_KEY);
 
-    // Cek apakah user sudah login sebelumnya
     const { data: { session } } = await sbClient.auth.getSession();
     if (session && session.user) {
         currentUser = session.user;
         await loadPlayerProfile();
     }
+
+    sbClient.auth.onAuthStateChange(async (event, session) => {
+        if (event === 'SIGNED_IN' && session && !currentProfile) {
+            currentUser = session.user;
+            await loadPlayerProfile();
+        }
+    });
+}
+
+async function loginWithGoogle() {
+    const errBox = document.getElementById('km-auth-err');
+    errBox.textContent = '';
+    const { error } = await sbClient.auth.signInWithOAuth({
+        provider: 'google',
+        options: {
+            redirectTo: window.location.origin
+        }
+    });
+    if (error) errBox.textContent = 'Gagal login Google: ' + error.message;
 }
 
 function toggleAuthMode() {
@@ -170,7 +208,7 @@ function toggleAuthMode() {
     document.getElementById('km-auth-err').textContent = '';
     document.getElementById('km-auth-subtitle').textContent = isRegisterMode
         ? 'Buat akun baru untuk mulai karier klinikmu'
-        : 'Masuk untuk simpan progres & mabar bareng!';
+        : 'Simpan progres klinikmu & mabar bareng!';
     document.getElementById('km-submit-btn').textContent = isRegisterMode
         ? 'Daftar & Mulai Main'
         : 'Masuk ke Klinik';
@@ -194,7 +232,6 @@ async function handleAuthSubmit() {
         return;
     }
 
-    // Format email internal dari username agar pemain cukup pakai Username + Password
     const cleanUsername = rawUser.toLowerCase().replace(/[^a-z0-9_]/g, '');
     if (cleanUsername.length < 3) {
         errBox.textContent = 'Username hanya boleh huruf, angka, atau garis bawah (_)!';
@@ -216,7 +253,6 @@ async function handleAuthSubmit() {
 
             if (data.user) {
                 currentUser = data.user;
-                // Buat profil awal di tabel players
                 const { error: profErr } = await sbClient.from('players').insert([{
                     id: currentUser.id,
                     username: rawUser,
@@ -246,15 +282,37 @@ async function handleAuthSubmit() {
 }
 
 async function loadPlayerProfile() {
-    const { data, error } = await sbClient
+    let { data, error } = await sbClient
         .from('players')
         .select('*')
         .eq('id', currentUser.id)
         .single();
 
+    // Jika pertama kali login via Google, otomatis buatkan profil pemain baru
+    if (!data) {
+        const metaName = currentUser.user_metadata?.full_name || currentUser.email?.split('@')[0] || 'Dokter';
+        const baseName = metaName.replace(/[^a-zA-Z0-9_ ]/g, '').trim().slice(0, 14) || 'Dokter';
+        const uniqueSuffix = Math.floor(100 + Math.random() * 900);
+        const generatedUsername = `${baseName}#${uniqueSuffix}`;
+
+        const { data: newProf, error: insertErr } = await sbClient
+            .from('players')
+            .insert([{
+                id: currentUser.id,
+                username: generatedUsername,
+                money: 150000,
+                level: 1,
+                day: 1,
+                save_data: {}
+            }])
+            .select()
+            .single();
+
+        if (!insertErr && newProf) data = newProf;
+    }
+
     if (data) {
         currentProfile = data;
-        // Muat data save ke dalam game jika ada
         if (data.save_data && Object.keys(data.save_data).length > 0) {
             localStorage.setItem('klinik_meong_save', JSON.stringify(data.save_data));
             if (typeof window.loadGameData === 'function') {
@@ -275,7 +333,6 @@ function startMabarSession() {
     loadInitialChat();
     subscribeRealtimeChat();
 
-    // Auto-save ke cloud setiap 30 detik
     setInterval(() => syncCloudSave(false), 30000);
 }
 
@@ -284,7 +341,6 @@ async function syncCloudSave(manual = false) {
     const btn = document.getElementById('km-save-btn');
     if (manual) btn.textContent = '⏳ Menyimpan...';
 
-    // Ambil state terbaru dari game (menyesuaikan variabel global game atau localStorage)
     let rawSave = {};
     try {
         const local = localStorage.getItem('klinik_meong_save');
