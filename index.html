@@ -1,79 +1,116 @@
 <!DOCTYPE html>
 <html lang="id">
 <head>
-  <meta charset="UTF-8" />
-  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
-  <title>PawHaven Resort & Vet Village 3D - v1.7</title>
-  <link rel="stylesheet" href="style.css" />
-  <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Klinik Meong & PawHaven Resort</title>
+    <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+    <style>
+        * { box-sizing: border-box; }
+        html, body {
+            margin: 0;
+            padding: 0;
+            width: 100%;
+            height: 100%;
+            overflow: hidden;
+            background: #f6b26b;
+            font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
+            user-select: none;
+        }
+        #game-root {
+            position: relative;
+            width: 100vw;
+            height: 100vh;
+            overflow: hidden;
+        }
+        #km-expansion-layer {
+            position: fixed;
+            inset: 0;
+            pointer-events: none;
+            z-index: 4500;
+        }
+        #km-claim-all-wrap {
+            position: fixed;
+            top: 76px;
+            left: 50%;
+            transform: translateX(-50%);
+            z-index: 8800;
+            display: none;
+            pointer-events: auto;
+        }
+        #km-claim-all-btn {
+            background: linear-gradient(135deg, #16a34a, #15803d);
+            color: #ffffff;
+            border: 2px solid #bbf7d0;
+            border-radius: 999px;
+            padding: 8px 18px;
+            font-size: 13px;
+            font-weight: 700;
+            cursor: pointer;
+            box-shadow: 0 8px 20px rgba(21, 128, 61, 0.4);
+            display: flex;
+            align-items: center;
+            gap: 8px;
+            transition: transform 0.15s ease, box-shadow 0.15s ease;
+        }
+        #km-claim-all-btn:hover {
+            transform: translateX(-50%) scale(1.03);
+            box-shadow: 0 10px 24px rgba(21, 128, 61, 0.55);
+        }
+        #km-claim-all-btn:active {
+            transform: translateX(-50%) scale(0.98);
+        }
+        #km-toast-stack {
+            position: fixed;
+            top: 120px;
+            right: 16px;
+            z-index: 9500;
+            display: flex;
+            flex-direction: column;
+            gap: 6px;
+            pointer-events: none;
+            max-width: 280px;
+        }
+        .km-toast-item {
+            background: rgba(15, 23, 42, 0.92);
+            color: #f8fafc;
+            border: 1px solid #334155;
+            border-left: 4px solid #38bdf8;
+            border-radius: 10px;
+            padding: 8px 12px;
+            font-size: 12px;
+            line-height: 1.35;
+            box-shadow: 0 6px 16px rgba(0, 0, 0, 0.35);
+            animation: kmFadeIn 0.2s ease-out;
+        }
+        @keyframes kmFadeIn {
+            from { opacity: 0; transform: translateY(-6px); }
+            to { opacity: 1; transform: translateY(0); }
+        }
+    </style>
 </head>
 <body>
-
-  <!-- Top Bar -->
-  <div id="top-bar">
-    <div class="resort-badge">
-      <span>🌿 PawHaven Resort <small style="opacity:0.9;">v1.7</small></span>
-      <span class="lvl-chip">Lv.<span id="ui-lvl">1</span> (<span id="ui-exp">0</span>/100)</span>
+    <div id="game-root">
+        <canvas id="game-canvas"></canvas>
     </div>
 
-    <div class="hud-pill-group">
-      <div class="hud-pill"><span id="ui-weather-ico">☀️</span> Hari <span id="ui-day">1</span> • <span id="ui-clock">08:00</span></div>
-      <div class="hud-pill" style="color:#15803d;">💰 Rp <span id="ui-money">500.000</span></div>
-      <div class="hud-pill">🐟 <span id="ui-food">10</span> | 💊 <span id="ui-med">5</span> | 🧴 <span id="ui-soap">5</span></div>
-      <div class="hud-pill" style="cursor:pointer;" onclick="saveGame(true)">💾 Simpan</div>
+    <!-- Layer khusus perluasan area luar & badge kamar bertingkat -->
+    <div id="km-expansion-layer"></div>
+
+    <!-- Tombol Klaim Semua (muncul otomatis saat >= 2 rumah punya uang ngendap) -->
+    <div id="km-claim-all-wrap">
+        <button id="km-claim-all-btn" type="button">
+            <span>💰 Klaim Semua</span>
+            <span id="km-claim-all-amount">Rp 0</span>
+        </button>
     </div>
-  </div>
 
-  <!-- Right Quick Tools -->
-  <div id="quick-tools">
-    <button class="tool-circle" data-tip="Isi Makan Semua Kabin" onclick="feedAllCabins()">🐟</button>
-    <button class="tool-circle" data-tip="Bersihkan Semua Kabin" onclick="cleanAllCabins()">✨</button>
-    <button class="tool-circle" data-tip="Misi Resort" onclick="openSheet('quests')">🎯</button>
-    <button class="tool-circle" data-tip="Laporan Keuangan" onclick="openSheet('finance')">📈</button>
-  </div>
+    <!-- Notifikasi ringan tanpa mengganggu area klik -->
+    <div id="km-toast-stack"></div>
 
-  <!-- Bottom Resort Dock -->
-  <div id="resort-dock">
-    <button class="dock-tab primary" onclick="openSheet('guests')">
-      <span class="notif-count" id="guest-count">3</span>
-      <span>🐾 Tamu Check-In</span>
-    </button>
-    <button class="dock-tab" onclick="openSheet('cabins')">
-      <span>🏡 Kabin Villa</span>
-    </button>
-    <button class="dock-tab" onclick="openSheet('expand')">
-      <span>🔨 Bangun & Upgrade</span>
-    </button>
-    <button class="dock-tab" onclick="openSheet('supplies')">
-      <span>🛒 Toko Suplai</span>
-    </button>
-    <button id="btn-staff-v17" class="dock-tab" style="background:#fef3c7; border:1.5px solid #f59e0b;" onclick="openStaffManagementSheet()">
-      <span>👥 Staf & Gaji</span>
-    </button>
-    <div id="addon-dock-slot" style="display:flex; gap:8px;"></div>
-  </div>
-
-  <!-- Floating 3D Pins & Toast -->
-  <div id="world-ui"></div>
-  <div id="toast-area"></div>
-
-  <!-- Modal Sheet -->
-  <div id="sheet-overlay" onclick="if(event.target===this) closeSheet()">
-    <div class="sheet-card">
-      <div class="sheet-top">
-        <h3 id="sheet-title">Menu Resort</h3>
-        <button class="close-pill" onclick="closeSheet()">Tutup</button>
-      </div>
-      <div id="sheet-body"></div>
-    </div>
-  </div>
-
-  <canvas id="game-canvas"></canvas>
-
-  <!-- Urutan Script: Mesin Utama dulu, baru Addons v1.7 di paling bawah -->
-  <script src="core.js"></script>
-  <script src="addons.js"></script>
-  <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
-<script src="cloud-mabar.js"></script>
+    <!-- Skrip Sistem & Ekspansi -->
+    <script src="cloud-mabar.js"></script>
+    <script src="core-economy.js"></script>
+    <script src="addons-expansion.js"></script>
 </body>
 </html>
