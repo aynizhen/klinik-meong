@@ -1,0 +1,77 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <title>PawHaven Resort & Vet Village 3D - v1.7</title>
+  <link rel="stylesheet" href="style.css" />
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+</head>
+<body>
+
+  <!-- Top Bar -->
+  <div id="top-bar">
+    <div class="resort-badge">
+      <span>🌿 PawHaven Resort <small style="opacity:0.9;">v1.7</small></span>
+      <span class="lvl-chip">Lv.<span id="ui-lvl">1</span> (<span id="ui-exp">0</span>/100)</span>
+    </div>
+
+    <div class="hud-pill-group">
+      <div class="hud-pill"><span id="ui-weather-ico">☀️</span> Hari <span id="ui-day">1</span> • <span id="ui-clock">08:00</span></div>
+      <div class="hud-pill" style="color:#15803d;">💰 Rp <span id="ui-money">500.000</span></div>
+      <div class="hud-pill">🐟 <span id="ui-food">10</span> | 💊 <span id="ui-med">5</span> | 🧴 <span id="ui-soap">5</span></div>
+      <div class="hud-pill" style="cursor:pointer;" onclick="saveGame(true)">💾 Simpan</div>
+    </div>
+  </div>
+
+  <!-- Right Quick Tools -->
+  <div id="quick-tools">
+    <button class="tool-circle" data-tip="Isi Makan Semua Kabin" onclick="feedAllCabins()">🐟</button>
+    <button class="tool-circle" data-tip="Bersihkan Semua Kabin" onclick="cleanAllCabins()">✨</button>
+    <button class="tool-circle" data-tip="Misi Resort" onclick="openSheet('quests')">🎯</button>
+    <button class="tool-circle" data-tip="Laporan Keuangan" onclick="openSheet('finance')">📈</button>
+  </div>
+
+  <!-- Bottom Resort Dock -->
+  <div id="resort-dock">
+    <button class="dock-tab primary" onclick="openSheet('guests')">
+      <span class="notif-count" id="guest-count">3</span>
+      <span>🐾 Tamu Check-In</span>
+    </button>
+    <button class="dock-tab" onclick="openSheet('cabins')">
+      <span>🏡 Kabin Villa</span>
+    </button>
+    <button class="dock-tab" onclick="openSheet('expand')">
+      <span>🔨 Bangun & Upgrade</span>
+    </button>
+    <button class="dock-tab" onclick="openSheet('supplies')">
+      <span>🛒 Toko Suplai</span>
+    </button>
+    <button id="btn-staff-v17" class="dock-tab" style="background:#fef3c7; border:1.5px solid #f59e0b;" onclick="openStaffManagementSheet()">
+      <span>👥 Staf & Gaji</span>
+    </button>
+    <div id="addon-dock-slot" style="display:flex; gap:8px;"></div>
+  </div>
+
+  <!-- Floating 3D Pins & Toast -->
+  <div id="world-ui"></div>
+  <div id="toast-area"></div>
+
+  <!-- Modal Sheet -->
+  <div id="sheet-overlay" onclick="if(event.target===this) closeSheet()">
+    <div class="sheet-card">
+      <div class="sheet-top">
+        <h3 id="sheet-title">Menu Resort</h3>
+        <button class="close-pill" onclick="closeSheet()">Tutup</button>
+      </div>
+      <div id="sheet-body"></div>
+    </div>
+  </div>
+
+  <canvas id="game-canvas"></canvas>
+
+  <!-- Urutan Script: Mesin Utama dulu, baru Addons v1.7 di paling bawah -->
+  <script src="core.js"></script>
+  <script src="addons.js"></script>
+</body>
+</html>
