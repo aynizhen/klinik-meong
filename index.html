@@ -7,11 +7,48 @@
     <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
     <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
     <link rel="stylesheet" href="style.css" />
+    <style>
+        #km-legacy-ui-fallback {
+            position: fixed;
+            inset: 0;
+            pointer-events: none;
+            z-index: 3000;
+        }
+        #km-legacy-ui-fallback > * {
+            pointer-events: auto;
+        }
+    </style>
 </head>
 <body>
     <div id="game-container" style="position:relative;width:100vw;height:100vh;overflow:hidden;">
         <canvas id="game-canvas" style="display:block;width:100%;height:100%;"></canvas>
     </div>
+
+    <!-- Wadah aman untuk elemen UI bawaan core.js & addons.js agar tidak null -->
+    <div id="km-legacy-ui-fallback">
+        <div id="toast-container"></div>
+        <div id="pins-container"></div>
+        <div id="day-night-label"></div>
+        <div id="hud-container"></div>
+    </div>
+
+    <script>
+        // Cegah crash jika core.js / addons.js mencari elemen DOM tertentu yang belum ada
+        (function () {
+            const origGetById = document.getElementById.bind(document);
+            document.getElementById = function (id) {
+                let el = origGetById(id);
+                if (!el && id && /toast|pin|hud|clock|day|night|status|bar|panel|modal/i.test(id)) {
+                    const fallbackRoot = origGetById('km-legacy-ui-fallback') || document.body;
+                    el = document.createElement('div');
+                    el.id = id;
+                    el.style.display = 'none';
+                    fallbackRoot.appendChild(el);
+                }
+                return el;
+            };
+        })();
+    </script>
 
     <script src="core.js"></script>
     <script src="addons.js"></script>
