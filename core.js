@@ -151,6 +151,9 @@ const Textures = {
 };
 
 // ================= RESORT STATE =================
+const CARE_THRESHOLD = 40;
+const MAX_HOUSE_LEVEL = 5;
+
 const RESORT = {
   day: 1,
   minutes: 4 * 60,
@@ -202,11 +205,39 @@ let guestQueue = [];
 let leavingCars = [];
 let nextArrivalCountdown = 1;
 
+function getHouseMaxSlots(cab) {
+  const lvl = Math.max(1, Math.min(MAX_HOUSE_LEVEL, Number(cab.level) || 1));
+  return 4 + (lvl - 1) * 2;
+}
+
+function getHouseUpgradeCost(cab) {
+  const lvl = Math.max(1, Number(cab.level) || 1);
+  return Math.round(140000 * Math.pow(1.6, lvl - 1));
+}
+
+function normalizeCabinObject(slotDef, oldCab) {
+  const lvl = Math.max(1, Math.min(MAX_HOUSE_LEVEL, Number(oldCab && oldCab.level) || 1));
+  const pendingIncome = Math.max(0, Number(oldCab && oldCab.pendingIncome) || 0);
+  const maxSlots = 4 + (lvl - 1) * 2;
+  const slots = [];
+
+  for (let i = 0; i < maxSlots; i++) {
+    slots.push((oldCab && Array.isArray(oldCab.slots) && oldCab.slots[i]) ? oldCab.slots[i] : null);
+  }
+  if ((!oldCab || !Array.isArray(oldCab.slots)) && oldCab && oldCab.pet) {
+    slots[0] = oldCab.pet;
+  }
+
+  return {
+    ...slotDef,
+    level: lvl,
+    pendingIncome,
+    slots
+  };
+}
+
 function initCabins() {
-  cabins = CABIN_SLOTS.map(s => ({
-    ...s,
-    slots: [null, null, null, null]
-  }));
+  cabins = CABIN_SLOTS.map(s => normalizeCabinObject(s, null));
 }
 
 function isResortOpenHours() {
@@ -239,6 +270,103 @@ function countEmptySlots() {
     count += cabins[i].slots.filter(p => p === null).length;
   }
   return count;
+}
+
+function depositCabinIncome(cabinId, amount) {
+  const val = Math.floor(Number(amount) || 0);
+  if (val <= 0) return;
+  const cab = cabins.find(c => c.id === cabinId) || cabins[0];
+  if (!cab) return;
+  const lvlBonus = 1 + ((cab.level || 1) - 1) * 0.12;
+  cab.pendingIncome = (cab.pendingIncome || 0) + Math.round(val * lvlBonus);
+  updateClaimAllButton();
+}
+
+function claimCabinIncome(cabinId) {
+  const cab = cabins.find(c => c.id === cabinId);
+  if (!cab || !cab.pendingIncome || cab.pendingIncome <= 0) return 0;
+
+  const amt = cab.pendingIncome;
+  cab.pendingIncome = 0;
+  RESORT.money += amt;
+  RESORT.totalEarned += amt;
+  Sound.chime();
+  refreshTopBar();
+  updateClaimAllButton();
+  saveGame(false);
+  toast(`💵 Klaim ${cab.id}: +Rp ${amt.toLocaleString('id-ID')}`);
+  return amt;
+}
+
+function claimAllPendingIncome() {
+  let total = 0;
+  cabins.forEach(cab => {
+    if (cab.pendingIncome > 0) {
+      total += cab.pendingIncome;
+      cab.pendingIncome = 0;
+    }
+  });
+  if (total <= 0) return 0;
+
+  RESORT.money += total;
+  RESORT.totalEarned += total;
+  Sound.chime();
+  refreshTopBar();
+  updateClaimAllButton();
+  saveGame(false);
+  toast(`💰 Klaim Semua Berhasil: +Rp ${total.toLocaleString('id-ID')}`);
+  return total;
+}
+
+function upgradeCabinLevel(cabinId) {
+  const cab = cabins.find(c => c.id === cabinId);
+  if (!cab) return;
+  const curLvl = cab.level || 1;
+  if (curLvl >= MAX_HOUSE_LEVEL) {
+    return toast(`🏆 ${cab.id} sudah tingkat maksimal (Lv.${MAX_HOUSE_LEVEL})!`);
+  }
+  const cost = getHouseUpgradeCost(cab);
+  if (RESORT.money < cost) {
+    return toast(`❌ Saldo kurang! Butuh Rp ${cost.toLocaleString('id-ID')} untuk upgrade ke Lv.${curLvl + 1}.`);
+  }
+
+  RESORT.money -= cost;
+  RESORT.totalSpent += cost;
+  cab.level = curLvl + 1;
+  const newMax = 4 + (cab.level - 1) * 2;
+  while (cab.slots.length < newMax) cab.slots.push(null);
+
+  adjustReputation(0.1);
+  Sound.build();
+  gainExp(35);
+  refreshTopBar();
+  saveGame(false);
+  toast(`🏗️ ${cab.id} naik ke Lv.${cab.level}! Kapasitas ${newMax} slot & bonus tarif +12%.`);
+  openCabinDetail(cabinId);
+}
+
+function updateClaimAllButton() {
+  const dock = document.getElementById('resort-dock');
+  if (!dock) return;
+
+  const readyCabins = cabins.filter(c => (c.pendingIncome || 0) > 0);
+  const totalPending = readyCabins.reduce((s, c) => s + c.pendingIncome, 0);
+  let btn = document.getElementById('btn-claim-all-income');
+
+  if (readyCabins.length >= 2 && totalPending > 0) {
+    if (!btn) {
+      btn = document.createElement('button');
+      btn.id = 'btn-claim-all-income';
+      btn.className = 'dock-tab btn-sage';
+      btn.style.background = '#16a34a';
+      btn.style.color = '#fff';
+      btn.onclick = claimAllPendingIncome;
+      dock.appendChild(btn);
+    }
+    btn.innerHTML = `<span>💵 Klaim Semua (Rp ${totalPending.toLocaleString('id-ID')})</span>`;
+  } else if (btn) {
+    btn.remove();
+  }
 }
 
 function spawnIncomingGuest() {
@@ -477,7 +605,6 @@ function buildResortGrounds() {
     scene.add(stripe);
   }
 
-  // Kolam Ikan Koi Bertekstur Air + Batu Alam Keliling + Air Mancur
   const pondBorder = new THREE.Mesh(new THREE.CylinderGeometry(3.25, 3.45, 0.88, 28), new THREE.MeshStandardMaterial({ color: 0x78716c, roughness: 0.85 }));
   pondBorder.position.set(-7.5, -0.38, 9.2);
   pondBorder.receiveShadow = true;
@@ -515,7 +642,6 @@ function buildResortGrounds() {
     koiFishMeshes.push({ mesh: koiGrp, cx: -7.5, cz: 9.2, radius: 1.1 + idx * 0.45, phase: idx * 2.1 });
   });
 
-  // Lampu Taman Klasik
   const lampCoords = [
     [-11.5, 1.0], [-4.5, 1.0], [3.5, 1.0], [10.5, 1.0],
     [-4.5, -5.0], [4.5, -5.0], [-3.5, 11.1], [5.8, 11.1], [11.5, 11.1]
@@ -534,7 +660,6 @@ function buildResortGrounds() {
     streetLampLights.push(bulb);
   });
 
-  // Bangku Taman & Semak Bunga Hias
   [[-3.2, 8.8], [5.5, 8.8], [-11.5, 8.8]].forEach(([bx, bz]) => {
     const benchSeat = new THREE.Mesh(new THREE.BoxGeometry(1.5, 0.12, 0.55), new THREE.MeshStandardMaterial({ color: 0x92400e }));
     benchSeat.position.set(bx, 0.45, bz);
@@ -551,7 +676,6 @@ function buildResortGrounds() {
     scene.add(bush, flower);
   });
 
-  // Kupu-kupu Taman Terbang
   [0xfef08a, 0xf472b6, 0x38bdf8].forEach((bc, bi) => {
     const bf = new THREE.Mesh(new THREE.SphereGeometry(0.08, 6, 6), new THREE.MeshStandardMaterial({ color: bc, emissive: bc, emissiveIntensity: 0.3 }));
     bf.scale.set(1.6, 0.3, 1.2);
@@ -559,7 +683,6 @@ function buildResortGrounds() {
     butterflies.push({ mesh: bf, cx: -6 + bi * 5, cz: 7.5, phase: bi * 1.9 });
   });
 
-  // Gerobak Pedagang Keliling
   const cartGrp = new THREE.Group();
   const cartBox = new THREE.Mesh(new THREE.BoxGeometry(1.6, 1.05, 0.9), new THREE.MeshStandardMaterial({ color: 0x0284c7, roughness: 0.4 }));
   cartBox.position.y = 0.65;
@@ -587,7 +710,6 @@ function buildResortGrounds() {
     pedestrians.push({ mesh: pm, dir: wc.dir, speed: wc.speed });
   });
 
-  // Pohon Rindang Bertingkat (Bukan Kerucut Polos)
   const treeCoords = [[-19, -12], [-11, -13], [10, -13], [17, -9], [18, 6], [-19, 9], [16, 10]];
   treeCoords.forEach(([tx, tz], ti) => {
     const treeGrp = new THREE.Group();
@@ -630,7 +752,6 @@ function registerClickable(object3D, actionPayload) {
   });
 }
 
-// MODEL HEWAN MEMBULAT & MENGEMASKAN (COZY ROUNDED 3D)
 function createDetailedPet3D(hexColor, sick = false, needsGroom = false) {
   const g = new THREE.Group();
   g.add(createSoftShadowBlob(0.36, 0.42));
@@ -757,7 +878,6 @@ function buildStyledPetHouse(cab, idx) {
   backWallRight.position.set(0, H / 2 + 0.24, -D / 2 + 0.09);
   backWallRight.castShadow = true;
 
-  // Jendela kaca menyala hangat di dinding belakang
   const winPane = new THREE.Mesh(
     new THREE.BoxGeometry(1.1, 0.75, 0.22),
     new THREE.MeshStandardMaterial({ color: 0xfef08a, emissive: 0xf59e0b, emissiveIntensity: 0.3 })
@@ -865,7 +985,6 @@ function rebuildResortVisuals() {
   activeQueueCarMeshes = [];
   glowingWindows.length = 0;
 
-  // Lobby Resepsionis HD
   const lodgeGroup = new THREE.Group();
   const lodgeBase = new THREE.Mesh(
     new THREE.BoxGeometry(5.2, 2.3, 4.2),
@@ -925,7 +1044,6 @@ function rebuildResortVisuals() {
     pos: new THREE.Vector3(1.2, 4.4, 6.2)
   });
 
-  // Pet Shop HD
   const shopX = -3.4, shopZ = 6.4;
   const shopGroup = new THREE.Group();
   const shopBody = new THREE.Mesh(
@@ -957,7 +1075,6 @@ function rebuildResortVisuals() {
     dynamicLayer.add(houseGrp);
   });
 
-  // Klinik Vet HD
   const vetX = 8.4, vetZ = 2.6;
   const vetGroup = new THREE.Group();
   const vetWall = new THREE.Mesh(
@@ -988,7 +1105,6 @@ function rebuildResortVisuals() {
     pos: new THREE.Vector3(vetX, RESORT.hasVetClinic ? 4.4 : 1.3, vetZ)
   });
 
-  // Playground HD
   const playX = 8.4, playZ = -4.6;
   const playGroup = new THREE.Group();
   const playFloor = new THREE.Mesh(
@@ -1194,16 +1310,20 @@ function updatePinsPosition() {
 
     if (item.kind === 'cabin') {
       const cab = cabins.find(c => c.id === k);
+      const maxSlots = cab.slots.length;
       const occupied = cab.slots.filter(p => p !== null);
+      const pending = cab.pendingIncome || 0;
+      const claimTag = pending > 0 ? ` • 💵Rp${Math.round(pending / 1000)}k` : '';
+
       if (occupied.length === 0) {
-        item.el.className = 'cabin-pin vacant';
-        item.el.innerHTML = `<div class="pin-title">${cab.id} • ${cab.title}</div><div class="pin-sub">0/4 Kandang</div>`;
+        item.el.className = pending > 0 ? 'cabin-pin' : 'cabin-pin vacant';
+        item.el.innerHTML = `<div class="pin-title">${cab.id} Lv.${cab.level || 1}${claimTag}</div><div class="pin-sub">0/${maxSlots} Kandang</div>`;
       } else {
-        const needCare = occupied.some(pt => pt.hunger < 45 || pt.clean < 45 || pt.sick || pt.needsGroom);
+        const needCare = occupied.some(pt => pt.hunger <= CARE_THRESHOLD || pt.clean <= CARE_THRESHOLD || pt.sick || pt.needsGroom);
         item.el.className = needCare ? 'cabin-pin urgent' : 'cabin-pin';
-        const icons = occupied.map(pt => pt.sick ? '🩺' : (pt.needsGroom ? '🛁' : (pt.hunger < 45 ? '🐟' : pt.icon))).join(' ');
+        const icons = occupied.map(pt => pt.sick ? '🩺' : (pt.needsGroom ? '🛁' : (pt.hunger <= CARE_THRESHOLD ? '🐟' : pt.icon))).join(' ');
         item.el.innerHTML = `
-          <div class="pin-title">${cab.id} (${occupied.length}/4)</div>
+          <div class="pin-title">${cab.id} Lv.${cab.level || 1} (${occupied.length}/${maxSlots})${claimTag}</div>
           <div class="pin-sub">${icons}</div>
         `;
       }
@@ -1211,7 +1331,7 @@ function updatePinsPosition() {
   });
 }
 
-// ================= INTERACTIVE 4-KENNEL HOUSE MENU & GROOMING =================
+// ================= INTERACTIVE MULTI-SLOT HOUSE MENU, UPGRADE & GROOMING =================
 let groomProgress = 0;
 
 function openCabinDetail(cabinId) {
@@ -1219,16 +1339,21 @@ function openCabinDetail(cabinId) {
   if (!cab) return;
   groomProgress = 0;
 
+  const curLvl = cab.level || 1;
+  const maxSlots = cab.slots.length;
   const occupiedCount = cab.slots.filter(p => p !== null).length;
-  document.getElementById('sheet-title').innerText = `🏡 ${cab.id} (${cab.title}) — ${occupiedCount}/4 Kandang`;
+  const pending = cab.pendingIncome || 0;
+  const upgCost = getHouseUpgradeCost(cab);
+
+  document.getElementById('sheet-title').innerText = `🏡 ${cab.id} (${cab.title} • Lv.${curLvl}) — ${occupiedCount}/${maxSlots} Kandang`;
 
   const slotsHTML = cab.slots.map((pet, sIdx) => {
-    const kInfo = KENNEL_OFFSETS[sIdx];
+    const label = KENNEL_OFFSETS[sIdx] ? KENNEL_OFFSETS[sIdx].label : `Kandang ${sIdx + 1}`;
     if (!pet) {
       return `
         <div class="item-row" style="background:#fafaf9;">
           <div>
-            <strong>📦 ${kInfo.label} — Kosong</strong><br/>
+            <strong>📦 ${label} — Kosong</strong><br/>
             <small>Antrean mobil di luar: <strong>${guestQueue.length} tamu menunggu</strong></small>
           </div>
           <button class="btn-resort btn-sage" ${guestQueue.length === 0 ? 'disabled' : ''} onclick="openAssignToKennel('${cab.id}', ${sIdx})">
@@ -1242,7 +1367,7 @@ function openCabinDetail(cabinId) {
       <div class="item-row" style="flex-direction:column; align-items:stretch; gap:8px;">
         <div style="display:flex; justify-content:space-between; align-items:center;">
           <div>
-            <strong>${kInfo.label}: ${pet.icon} ${pet.name}</strong> (${pet.breed})
+            <strong>${label}: ${pet.icon} ${pet.name}</strong> (${pet.breed})
             ${pet.sick ? '<span style="color:#dc2626; font-weight:800;">[Sakit 🩺]</span>' : ''}
             ${pet.needsGroom ? '<span style="color:#7c3aed; font-weight:800;">[Grooming 🛁]</span>' : ''}
           </div>
@@ -1264,6 +1389,18 @@ function openCabinDetail(cabinId) {
   }).join('');
 
   document.getElementById('sheet-body').innerHTML = `
+    <div class="item-row" style="background:#fffbeb; border-color:#f59e0b; flex-wrap:wrap;">
+      <div>
+        <strong>💵 Kas Mengendap Rumah: Rp ${pending.toLocaleString('id-ID')}</strong><br/>
+        <small>Tingkat Lv.${curLvl}/${MAX_HOUSE_LEVEL} (Bonus tarif +${(curLvl - 1) * 12}% • Kapasitas ${maxSlots} kandang)</small>
+      </div>
+      <div style="display:flex; gap:6px; flex-wrap:wrap;">
+        ${pending > 0 ? `<button class="btn-resort btn-sage" onclick="claimCabinIncome('${cab.id}'); openCabinDetail('${cab.id}');">Klaim Kas</button>` : ''}
+        <button class="btn-resort" ${curLvl >= MAX_HOUSE_LEVEL ? 'disabled' : ''} onclick="upgradeCabinLevel('${cab.id}')">
+          ${curLvl >= MAX_HOUSE_LEVEL ? 'Max Lv' : `⬆ Lv.${curLvl + 1} (Rp ${upgCost.toLocaleString('id-ID')})`}
+        </button>
+      </div>
+    </div>
     <div style="display:flex; gap:8px; margin-bottom:10px;">
       <button class="btn-resort" style="flex:1;" onclick="careAllInHouse('${cab.id}', 'feed')">🐟 Beri Makan Serumah</button>
       <button class="btn-resort btn-sage" style="flex:1;" onclick="careAllInHouse('${cab.id}', 'clean')">✨ Bersihkan Serumah</button>
@@ -1278,7 +1415,8 @@ function openAssignToKennel(cabinId, slotIdx) {
   const cab = cabins.find(c => c.id === cabinId);
   if (!cab || guestQueue.length === 0) return;
 
-  document.getElementById('sheet-title').innerText = `Pilih Tamu ke ${cabinId} (${KENNEL_OFFSETS[slotIdx].label})`;
+  const label = KENNEL_OFFSETS[slotIdx] ? KENNEL_OFFSETS[slotIdx].label : `Kandang ${slotIdx + 1}`;
+  document.getElementById('sheet-title').innerText = `Pilih Tamu ke ${cabinId} (${label})`;
   document.getElementById('sheet-body').innerHTML = guestQueue.map((g, idx) => `
     <div class="item-row">
       <div>
@@ -1309,7 +1447,7 @@ function assignGuestToSlot(qId, cabinId, slotIdx) {
   Sound.purr(); gainExp(25); updateGuestBadge();
   rebuildResortVisuals(); buildPinsUI(); refreshTopBar();
   openCabinDetail(cabinId);
-  toast(`✅ ${g.name} masuk ${cabinId} (${KENNEL_OFFSETS[slotIdx].label}), mobil pemiliknya jalan pulang!`);
+  toast(`✅ ${g.name} masuk ${cabinId} (Kandang ${slotIdx + 1}), mobil pemiliknya jalan pulang!`);
 }
 
 function startGroomMiniGame(cabinId, slotIdx) {
@@ -1317,7 +1455,7 @@ function startGroomMiniGame(cabinId, slotIdx) {
   groomProgress = 0;
   document.getElementById('groom-area').innerHTML = `
     <div class="groom-box">
-      <strong>🫧 Salon Grooming (${KENNEL_OFFSETS[slotIdx].label})</strong>
+      <strong>🫧 Salon Grooming (Kandang ${slotIdx + 1})</strong>
       <p style="font-size:12px; color:#15803d; margin-top:4px;">Gosok bulu sampai bersih berkilau untuk naikkan tarif +Rp 25.000/hr!</p>
       <div class="groom-bar-bg"><div id="groom-fill" class="groom-bar-fill"></div></div>
       <button class="btn-resort btn-sage" onclick="scrubPet('${cabinId}', ${slotIdx})">🧽 Gosok & Bilas Bulu!</button>
@@ -1360,7 +1498,7 @@ function careKennel(cabinId, slotIdx, mode) {
     toast(`🐟 ${pet.name} makan dengan lahap!`);
   } else if (mode === 'clean') {
     pet.clean = 100; Sound.chime();
-    toast(`✨ ${KENNEL_OFFSETS[slotIdx].label} bersih berkilau!`);
+    toast(`✨ Kandang ${slotIdx + 1} bersih berkilau!`);
   } else if (mode === 'heal') {
     if (!RESORT.hasVetClinic) return toast('🔒 Bangun Klinik Vet dulu di menu Bangun & Upgrade!');
     if (RESORT.medStock <= 0) return toast('❌ Stok obat klinik habis!');
@@ -1380,7 +1518,7 @@ function careAllInHouse(cabinId, mode) {
   const cab = cabins.find(c => c.id === cabinId);
   if (!cab) return;
   if (mode === 'feed') {
-    const hungry = cab.slots.filter(p => p && p.hunger < 95);
+    const hungry = cab.slots.filter(p => p && p.hunger <= 95);
     if (hungry.length === 0) return toast('🐟 Semua hewan di rumah ini masih kenyang!');
     if (RESORT.foodStock < hungry.length) return toast('❌ Stok pakan tidak cukup!');
     RESORT.foodStock -= hungry.length;
@@ -1388,7 +1526,7 @@ function careAllInHouse(cabinId, mode) {
     Sound.purr();
     toast(`🐟 Memberi makan ${hungry.length} hewan di ${cabinId}!`);
   } else if (mode === 'clean') {
-    const dirty = cab.slots.filter(p => p && p.clean < 95);
+    const dirty = cab.slots.filter(p => p && p.clean <= 95);
     if (dirty.length === 0) return toast('✨ Semua kandang di rumah ini sudah bersih!');
     dirty.forEach(p => p.clean = 100);
     Sound.chime();
@@ -1399,21 +1537,21 @@ function careAllInHouse(cabinId, mode) {
 }
 
 function feedAllCabins() {
-  const hungry = getAllOccupiedPets().filter(x => x.pet.hunger < 90);
-  if (hungry.length === 0) return toast('🐟 Semua hewan di resort masih kenyang!');
+  const hungry = getAllOccupiedPets().filter(x => x.pet.hunger <= CARE_THRESHOLD);
+  if (hungry.length === 0) return toast('🐟 Tidak ada hewan yang lapar (<= 40%) saat ini!');
   if (RESORT.foodStock < hungry.length) return toast('❌ Stok pakan tidak cukup!');
   RESORT.foodStock -= hungry.length;
   hungry.forEach(x => x.pet.hunger = 100);
   Sound.purr(); refreshTopBar();
-  toast(`🐟 Memberi makan ${hungry.length} hewan sekaligus!`);
+  toast(`🐟 Memberi makan ${hungry.length} hewan yang lapar sekaligus!`);
 }
 
 function cleanAllCabins() {
-  const dirty = getAllOccupiedPets().filter(x => x.pet.clean < 90);
-  if (dirty.length === 0) return toast('✨ Semua kandang sudah bersih!');
+  const dirty = getAllOccupiedPets().filter(x => x.pet.clean <= CARE_THRESHOLD);
+  if (dirty.length === 0) return toast('✨ Tidak ada kandang yang kotor (<= 40%) saat ini!');
   dirty.forEach(x => x.pet.clean = 100);
   Sound.chime();
-  toast(`✨ ${dirty.length} kandang dibersihkan sekaligus!`);
+  toast(`✨ ${dirty.length} kandang kotor dibersihkan sekaligus!`);
 }
 
 function adjustReputation(delta) {
@@ -1453,16 +1591,22 @@ function openSheet(tab) {
   }
 
   if (tab === 'cabins') {
-    title.innerText = '🏡 Daftar Rumah Villa & Kandang';
+    title.innerText = '🏡 Daftar Rumah Villa, Tingkat & Kas Mengendap';
     body.innerHTML = cabins.slice(0, RESORT.cabinsUnlocked).map(c => {
       const occ = c.slots.filter(p => p !== null).length;
+      const pending = c.pendingIncome || 0;
+      const lvl = c.level || 1;
       return `
-        <div class="item-row">
+        <div class="item-row" style="flex-wrap:wrap;">
           <div>
-            <strong>${c.id} — ${c.title} (${occ}/4 Kandang)</strong><br/>
-            <small>${occ > 0 ? c.slots.filter(Boolean).map(p => `${p.icon} ${p.name}`).join(', ') : 'Semua 4 kandang kosong'}</small>
+            <strong>${c.id} Lv.${lvl} — ${c.title} (${occ}/${c.slots.length} Kandang)</strong><br/>
+            <small>${occ > 0 ? c.slots.filter(Boolean).map(p => `${p.icon} ${p.name}`).join(', ') : 'Semua kandang kosong'}</small>
+            ${pending > 0 ? `<br/><small style="color:#15803d; font-weight:800;">💵 Kas Mengendap: Rp ${pending.toLocaleString('id-ID')}</small>` : ''}
           </div>
-          <button class="btn-resort" onclick="openCabinDetail('${c.id}')">Buka Rumah</button>
+          <div style="display:flex; gap:6px;">
+            ${pending > 0 ? `<button class="btn-resort btn-sage" onclick="claimCabinIncome('${c.id}'); openSheet('cabins');">Klaim</button>` : ''}
+            <button class="btn-resort" onclick="openCabinDetail('${c.id}')">Buka Rumah</button>
+          </div>
         </div>
       `;
     }).join('');
@@ -1518,12 +1662,14 @@ function openSheet(tab) {
   }
 
   if (tab === 'finance') {
+    const totalPending = cabins.reduce((s, c) => s + (c.pendingIncome || 0), 0);
     title.innerText = '📈 Ringkasan Keuangan & Reputasi';
     body.innerHTML = `
       <div class="item-row" style="flex-direction:column; align-items:flex-start; line-height:1.8;">
         <div>🕒 <strong>Jam Operasional:</strong> 04:00 Subuh – 23:00 Malam</div>
         <div>⭐ <strong>Rating Reputasi Resort:</strong> ${RESORT.reputation.toFixed(1)} / 5.0</div>
         <div>🐾 <strong>Total Tamu Dilayani:</strong> ${RESORT.totalGuestsServed} Hewan</div>
+        <div>💵 <strong>Kas Mengendap di Rumah:</strong> Rp ${totalPending.toLocaleString('id-ID')}</div>
         <div>💰 <strong>Saldo Resort:</strong> Rp ${RESORT.money.toLocaleString('id-ID')}</div>
         <div>📈 <strong>Total Pendapatan:</strong> Rp ${RESORT.totalEarned.toLocaleString('id-ID')}</div>
         <div>📉 <strong>Total Pengeluaran:</strong> Rp ${RESORT.totalSpent.toLocaleString('id-ID')}</div>
@@ -1621,9 +1767,9 @@ function triggerRealisticPetEvent() {
     },
     () => {
       const tip = 35000;
-      RESORT.money += tip; RESORT.totalEarned += tip;
+      depositCabinIncome(cabId, tip);
       Sound.chime();
-      toast(`📱 Pemilik ${p.name} senang dikirimi video anabulnya! Transfer tip +Rp 35.000.`);
+      toast(`📱 Pemilik ${p.name} senang dikirimi video! Kas ${cabId} bertambah +Rp 35.000 (klik rumah untuk klaim).`);
     }
   ];
 
@@ -1682,6 +1828,7 @@ function refreshTopBar() {
   document.getElementById('ui-med').innerText = RESORT.medStock;
   document.getElementById('ui-soap').innerText = RESORT.soapStock;
   updateGuestBadge();
+  updateClaimAllButton();
 }
 
 function toast(text) {
@@ -1702,22 +1849,28 @@ setInterval(() => {
     RESORT.minutes = 0;
     RESORT.day++;
 
-    let income = 0;
+    let totalDeposited = 0;
     let changed = false;
     cabins.forEach(cab => {
       cab.slots.forEach((pet, sIdx) => {
         if (pet) {
           const mult = (pet.sick ? 0.5 : 1.0) * (pet.needsGroom ? 0.8 : 1.0) * (RESORT.hasPlayground ? 1.3 : 1.0);
-          income += Math.round(pet.rate * mult);
+          const dailyFee = Math.round(pet.rate * mult);
+          depositCabinIncome(cab.id, dailyFee);
+          totalDeposited += dailyFee;
+
           pet.days--;
           if (pet.days <= 0) {
             const wellCared = pet.hunger >= 60 && pet.clean >= 60 && !pet.sick;
             const tip = wellCared ? Math.round(pet.rate * 0.25) : 0;
-            income += tip;
+            if (tip > 0) {
+              depositCabinIncome(cab.id, tip);
+              totalDeposited += tip;
+            }
             RESORT.totalGuestsServed++;
             if (wellCared) {
               adjustReputation(0.15);
-              toast(`👋 ${pet.name} dijemput pemiliknya dengan puas! Bonus tip +Rp ${tip.toLocaleString('id-ID')}`);
+              toast(`👋 ${pet.name} dijemput puas! Kas ${cab.id} siap diklaim (+tip Rp ${tip.toLocaleString('id-ID')})`);
             } else {
               adjustReputation(-0.1);
               toast(`👋 ${pet.name} checkout, pemilik komplain anabulnya kurang terawat.`);
@@ -1730,10 +1883,9 @@ setInterval(() => {
       });
     });
 
-    if (income > 0) {
-      RESORT.money += income; RESORT.totalEarned += income;
+    if (totalDeposited > 0) {
       Sound.chime();
-      toast(`💰 Laporan Harian: +Rp ${income.toLocaleString('id-ID')}`);
+      toast(`💵 Pendapatan harian masuk ke kas rumah (+Rp ${totalDeposited.toLocaleString('id-ID')}). Klik rumah untuk klaim!`);
     }
 
     GameHooks.run('onDayPass', { RESORT, cabins });
@@ -1798,13 +1950,33 @@ setInterval(() => {
   refreshTopBar();
 }, 1300);
 
+// Auto-save berkala tiap 15 detik + sinkron cloud jika tersedia
+setInterval(() => {
+  saveGame(false);
+  if (typeof window.syncCloudSave === 'function') {
+    window.syncCloudSave(false);
+  }
+}, 15000);
+
 // ================= SAVE & LOAD (ANTI-RESET & AUTO-MIGRATE) =================
 const MASTER_SAVE_KEY = 'klinik_meong_master_save';
 
 function saveGame(notify = true) {
   GameHooks.run('onSave', RESORT.addonsData);
-  localStorage.setItem(MASTER_SAVE_KEY, JSON.stringify({ resort: RESORT, cabins }));
-  if (notify) toast('💾 Progres resort tersimpan!');
+  const payload = JSON.stringify({ resort: RESORT, cabins });
+  localStorage.setItem(MASTER_SAVE_KEY, payload);
+  localStorage.setItem('klinik_meong_save', JSON.stringify({
+    money: RESORT.money,
+    level: RESORT.level,
+    day: RESORT.day,
+    updatedAt: new Date().toISOString()
+  }));
+  if (notify) {
+    toast('💾 Progres resort tersimpan!');
+    if (typeof window.syncCloudSave === 'function') {
+      window.syncCloudSave(false);
+    }
+  }
 }
 
 function loadGame() {
@@ -1824,15 +1996,7 @@ function loadGame() {
 
       cabins = CABIN_SLOTS.map((slotDef, idx) => {
         const oldCab = parsed.cabins && parsed.cabins[idx];
-        if (oldCab && Array.isArray(oldCab.slots)) {
-          const fixedSlots = [0, 1, 2, 3].map(i => oldCab.slots[i] || null);
-          return { ...slotDef, slots: fixedSlots };
-        }
-        const migratedSlots = [null, null, null, null];
-        if (oldCab && oldCab.pet) {
-          migratedSlots[0] = oldCab.pet;
-        }
-        return { ...slotDef, slots: migratedSlots };
+        return normalizeCabinObject(slotDef, oldCab);
       });
 
       GameHooks.run('onLoad', RESORT.addonsData);
