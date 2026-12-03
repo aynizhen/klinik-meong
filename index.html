@@ -27,93 +27,126 @@
             width: 100%;
             height: 100%;
         }
+
+        /* Label di atas objek 3D */
         #world-ui {
             position: fixed;
             inset: 0;
             pointer-events: none;
             z-index: 2500;
         }
-        #world-ui > * {
-            pointer-events: none;
+        #world-ui > *,
+        .cabin-pin,
+        .landmark-tag {
             transform: translate(-50%, -100%);
             position: absolute;
         }
         .cabin-pin, .landmark-tag {
-            background: rgba(15, 23, 42, 0.88);
-            color: #f8fafc;
-            border: 1px solid rgba(255, 255, 255, 0.25);
-            border-radius: 10px;
-            padding: 4px 8px;
-            font-size: 11px;
+            background: rgba(255, 251, 235, 0.94) !important;
+            color: #1c1917 !important;
+            border: 1.5px solid #d97706 !important;
+            border-radius: 9px !important;
+            padding: 2px 7px !important;
+            font-size: 10px !important;
+            line-height: 1.25 !important;
             white-space: nowrap;
-            box-shadow: 0 4px 12px rgba(0, 0, 0, 0.25);
+            box-shadow: 0 3px 8px rgba(0, 0, 0, 0.22);
         }
         .cabin-pin.urgent {
-            border-color: #f87171;
-            background: rgba(127, 29, 29, 0.92);
+            background: #fef2f2 !important;
+            border-color: #dc2626 !important;
+            color: #991b1b !important;
         }
         .cabin-pin.vacant {
-            opacity: 0.9;
+            background: rgba(255, 255, 255, 0.88) !important;
+            border-color: #a8a29e !important;
+            color: #57534e !important;
         }
         .pin-title {
             font-weight: 700;
+            font-size: 10px;
         }
         .pin-sub {
-            font-size: 10px;
+            font-size: 9.5px;
             opacity: 0.9;
         }
+
+        /* Top HUD bar solid & rapi */
         #top-hud {
-            position: fixed;
-            top: 10px;
-            left: 50%;
-            transform: translateX(-50%);
-            z-index: 4000;
-            display: flex;
+            position: fixed !important;
+            top: 10px !important;
+            left: 50% !important;
+            transform: translateX(-50%) !important;
+            z-index: 4500 !important;
+            display: flex !important;
             flex-wrap: wrap;
             gap: 6px;
-            background: rgba(15, 23, 42, 0.85);
-            color: #f8fafc;
-            padding: 6px 12px;
-            border-radius: 14px;
-            font-size: 12px;
+            background: #fffbeb !important;
+            color: #1c1917 !important;
+            border: 2px solid #f59e0b !important;
+            padding: 5px 10px !important;
+            border-radius: 14px !important;
+            font-size: 11.5px !important;
             align-items: center;
+            box-shadow: 0 6px 16px rgba(0, 0, 0, 0.2);
+            max-width: 94vw;
         }
         .hud-pill-group {
-            display: flex;
+            display: flex !important;
             flex-wrap: wrap;
-            gap: 6px;
+            gap: 5px;
             align-items: center;
         }
         .hud-pill {
-            background: rgba(30, 41, 59, 0.9);
-            padding: 3px 8px;
-            border-radius: 8px;
+            background: #fef3c7 !important;
+            color: #451a03 !important;
+            border: 1px solid #fcd34d !important;
+            padding: 2px 7px !important;
+            border-radius: 8px !important;
+            font-weight: 600;
         }
+
+        /* Bottom dock solid & rapi */
         #bottom-dock {
-            position: fixed;
-            bottom: 12px;
-            left: 50%;
-            transform: translateX(-50%);
-            z-index: 4000;
-            display: flex;
+            position: fixed !important;
+            bottom: 10px !important;
+            left: 50% !important;
+            transform: translateX(-50%) !important;
+            z-index: 4500 !important;
+            display: flex !important;
             flex-wrap: wrap;
-            gap: 6px;
-            background: rgba(15, 23, 42, 0.88);
-            padding: 6px 10px;
-            border-radius: 14px;
+            justify-content: center;
+            gap: 5px;
+            background: #fffbeb !important;
+            border: 2px solid #f59e0b !important;
+            padding: 5px 8px !important;
+            border-radius: 14px !important;
+            box-shadow: 0 6px 16px rgba(0, 0, 0, 0.22);
+            max-width: 96vw;
         }
         .dock-tab, .btn-resort {
-            background: #0284c7;
-            color: #fff;
-            border: none;
-            border-radius: 8px;
-            padding: 6px 10px;
-            font-size: 12px;
-            font-weight: 600;
+            background: #f59e0b !important;
+            color: #ffffff !important;
+            border: 1px solid #d97706 !important;
+            border-radius: 8px !important;
+            padding: 5px 9px !important;
+            font-size: 11.5px !important;
+            font-weight: 700 !important;
             cursor: pointer;
         }
-        .btn-resort.btn-sage { background: #16a34a; }
-        .btn-resort.btn-coral { background: #dc2626; }
+        .dock-tab:hover, .btn-resort:hover {
+            background: #d97706 !important;
+        }
+        .btn-resort.btn-sage {
+            background: #16a34a !important;
+            border-color: #15803d !important;
+        }
+        .btn-resort.btn-coral {
+            background: #dc2626 !important;
+            border-color: #b91c1c !important;
+        }
+
+        /* Modal / sheet */
         #sheet-overlay {
             position: fixed;
             inset: 0;
@@ -172,23 +205,30 @@
             background: #16a34a;
             transition: width 0.2s;
         }
+
+        /* Toast dipindah ke kanan atas agar tidak menimpa top-hud */
         #toast-area {
-            position: fixed;
-            top: 56px;
-            right: 14px;
-            z-index: 8000;
+            position: fixed !important;
+            top: 66px !important;
+            right: 14px !important;
+            left: auto !important;
+            transform: none !important;
+            z-index: 8000 !important;
             display: flex;
             flex-direction: column;
             gap: 6px;
             pointer-events: none;
+            max-width: 310px;
         }
         .toast-msg {
-            background: rgba(15, 23, 42, 0.92);
-            color: #fff;
-            padding: 8px 12px;
-            border-radius: 10px;
-            font-size: 12px;
-            box-shadow: 0 6px 16px rgba(0, 0, 0, 0.25);
+            background: rgba(28, 25, 23, 0.92) !important;
+            color: #fffbeb !important;
+            border-left: 4px solid #f59e0b !important;
+            padding: 7px 11px !important;
+            border-radius: 9px !important;
+            font-size: 11px !important;
+            line-height: 1.35;
+            box-shadow: 0 5px 14px rgba(0, 0, 0, 0.25);
         }
     </style>
 </head>
