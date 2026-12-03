@@ -1,5 +1,5 @@
 // ==========================================
-// KLINIK MEONG - CLOUD SAVE & MABAR SYSTEM (v2)
+// KLINIK MEONG - CLOUD SAVE & MABAR SYSTEM (v3)
 // ==========================================
 const SUPABASE_URL = 'https://bcnvfdqroexfugjtwfhv.supabase.co';
 const SUPABASE_KEY = 'sb_publishable_ExZK_fX7weHWRsbdlR2EnA_CkSSx5xX';
@@ -66,47 +66,53 @@ function injectMabarUI() {
         .km-switch span { color: #38bdf8; cursor: pointer; font-weight: bold; text-decoration: underline; }
         .km-err { color: #f87171; font-size: 12px; margin-bottom: 8px; min-height: 16px; }
 
-        /* Widget Mabar & Leaderboard */
+        /* Widget Mabar & Leaderboard - Posisi Kiri Atas (Di bawah tombol Simpan game) */
         #km-mabar-widget {
-            position: fixed; bottom: 14px; left: 14px; z-index: 9000;
-            display: flex; flex-direction: column; gap: 8px;
+            position: fixed; top: 132px; left: 16px; z-index: 9000;
+            display: flex; flex-direction: column; align-items: flex-start; gap: 6px;
             font-family: 'Segoe UI', sans-serif;
+            pointer-events: none;
         }
-        .km-mabar-bar { display: flex; gap: 6px; flex-wrap: wrap; }
+        .km-mabar-bar {
+            display: flex; flex-direction: column; gap: 5px;
+            pointer-events: auto;
+        }
         .km-pill-btn {
-            background: rgba(15, 23, 42, 0.85); color: #f8fafc; border: 1px solid #334155;
-            padding: 7px 12px; border-radius: 20px; font-size: 12px; font-weight: 600;
+            background: rgba(15, 23, 42, 0.88); color: #f8fafc; border: 1px solid #334155;
+            padding: 6px 11px; border-radius: 12px; font-size: 11px; font-weight: 600;
             cursor: pointer; backdrop-filter: blur(4px); display: flex; align-items: center; gap: 5px;
+            box-shadow: 0 3px 8px rgba(0,0,0,0.25); width: fit-content;
         }
-        .km-pill-btn:hover { background: #1e293b; border-color: #38bdf8; }
+        .km-pill-btn:hover { background: #1e293b; border-color: #38bdf8; transform: translateX(2px); }
         .km-panel {
-            background: rgba(15, 23, 42, 0.92); color: #f8fafc; border: 1px solid #334155;
-            border-radius: 14px; width: 290px; max-height: 310px; display: none;
-            flex-direction: column; overflow: hidden; box-shadow: 0 10px 25px rgba(0,0,0,0.4);
+            background: rgba(15, 23, 42, 0.94); color: #f8fafc; border: 1px solid #334155;
+            border-radius: 14px; width: 280px; max-height: 290px; display: none;
+            flex-direction: column; overflow: hidden; box-shadow: 0 10px 25px rgba(0,0,0,0.45);
+            pointer-events: auto; margin-top: 4px;
         }
         .km-panel.active { display: flex; }
         .km-panel-header {
-            padding: 10px 14px; background: #1e293b; font-weight: bold; font-size: 13px;
+            padding: 9px 12px; background: #1e293b; font-weight: bold; font-size: 12px;
             display: flex; justify-content: space-between; align-items: center;
             border-bottom: 1px solid #334155;
         }
         .km-chat-list {
-            padding: 10px; overflow-y: auto; flex: 1; display: flex; flex-direction: column; gap: 6px;
-            max-height: 190px; font-size: 12px;
+            padding: 8px; overflow-y: auto; flex: 1; display: flex; flex-direction: column; gap: 5px;
+            max-height: 175px; font-size: 12px;
         }
-        .km-chat-msg { background: #1e293b; padding: 6px 10px; border-radius: 8px; line-height: 1.35; }
+        .km-chat-msg { background: #1e293b; padding: 6px 9px; border-radius: 8px; line-height: 1.35; }
         .km-chat-msg b { color: #38bdf8; }
         .km-chat-form { display: flex; border-top: 1px solid #334155; padding: 6px; gap: 6px; }
         .km-chat-form input {
             flex: 1; background: #0f172a; border: 1px solid #334155; color: #fff;
-            border-radius: 8px; padding: 6px 10px; font-size: 12px; outline: none;
+            border-radius: 8px; padding: 6px 9px; font-size: 12px; outline: none;
         }
         .km-chat-form button {
             background: #0ea5e9; color: #fff; border: none; border-radius: 8px;
-            padding: 6px 12px; font-weight: bold; font-size: 12px; cursor: pointer;
+            padding: 6px 11px; font-weight: bold; font-size: 12px; cursor: pointer;
         }
         .km-lb-row {
-            display: flex; justify-content: space-between; padding: 7px 12px;
+            display: flex; justify-content: space-between; padding: 6px 10px;
             border-bottom: 1px solid #1e293b; font-size: 12px;
         }
     `;
@@ -142,6 +148,13 @@ function injectMabarUI() {
         </div>
 
         <div id="km-mabar-widget" style="display:none;">
+            <div class="km-mabar-bar">
+                <button class="km-pill-btn" onclick="togglePanel('km-chat-panel')">💬 Chat Mabar</button>
+                <button class="km-pill-btn" onclick="togglePanel('km-lb-panel'); loadLeaderboard();">🏆 Top Sultan</button>
+                <button class="km-pill-btn" id="km-save-btn" onclick="syncCloudSave(true)">☁️ Cloud Save</button>
+                <button class="km-pill-btn" onclick="logoutPlayer()">🚪 Keluar</button>
+            </div>
+
             <div id="km-chat-panel" class="km-panel">
                 <div class="km-panel-header">
                     <span>💬 Global Chat Dokter</span>
@@ -161,13 +174,6 @@ function injectMabarUI() {
                 </div>
                 <div class="km-chat-list" id="km-lb-list">Memuat peringkat...</div>
             </div>
-
-            <div class="km-mabar-bar">
-                <button class="km-pill-btn" onclick="togglePanel('km-chat-panel')">💬 Chat Mabar</button>
-                <button class="km-pill-btn" onclick="togglePanel('km-lb-panel'); loadLeaderboard();">🏆 Top Sultan</button>
-                <button class="km-pill-btn" id="km-save-btn" onclick="syncCloudSave(true)">☁️ Simpan</button>
-                <button class="km-pill-btn" onclick="logoutPlayer()">🚪 Keluar</button>
-            </div>
         </div>
     `;
     document.body.insertAdjacentHTML('beforeend', authHTML);
@@ -177,7 +183,6 @@ async function initSupabase() {
     if (!window.supabase) return;
     sbClient = window.supabase.createClient(SUPABASE_URL, SUPABASE_KEY);
 
-    // Cek error OAuth dari URL jika ada
     const urlParams = new URLSearchParams(window.location.search);
     const hashParams = new URLSearchParams(window.location.hash.substring(1));
     const authError = urlParams.get('error_description') || hashParams.get('error_description');
@@ -188,7 +193,6 @@ async function initSupabase() {
     sbClient.auth.onAuthStateChange(async (event, session) => {
         if ((event === 'SIGNED_IN' || event === 'INITIAL_SESSION') && session && session.user && !currentProfile) {
             currentUser = session.user;
-            // Bersihkan hash/code OAuth dari address bar agar rapi
             if (window.location.hash.includes('access_token') || window.location.search.includes('code=')) {
                 window.history.replaceState({}, document.title, window.location.pathname);
             }
@@ -318,7 +322,6 @@ async function loadPlayerProfile() {
             if (!insertErr && newProf) {
                 data = newProf;
             } else {
-                console.warn('Info insert profil:', insertErr?.message);
                 data = fallbackProfile;
             }
         }
@@ -379,7 +382,7 @@ async function syncCloudSave(manual = false) {
 
     if (manual) {
         btn.textContent = error ? '❌ Gagal' : '✅ Tersimpan!';
-        setTimeout(() => { btn.textContent = '☁️ Simpan'; }, 2000);
+        setTimeout(() => { btn.textContent = '☁️ Cloud Save'; }, 2000);
     }
 }
 
