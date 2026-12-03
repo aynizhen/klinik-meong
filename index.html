@@ -3,12 +3,11 @@
 <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <title>Klinik Meong & PawHaven Resort v2.0</title>
+    <title>Klinik Meong & PawHaven Resort v2.1</title>
     <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
     <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
-    <link rel="stylesheet" href="style.css" />
+    <link rel="stylesheet" href="style.css?v=2.1" />
     <style>
-        /* Toast di pojok kanan atas agar layar tengah bersih */
         #toast-area {
             top: 66px !important;
             left: auto !important;
@@ -26,8 +25,6 @@
             from { opacity: 0; transform: translateX(14px); }
             to { opacity: 1; transform: translateX(0); }
         }
-
-        /* Pin atap rumah & popup koin mengendap */
         .cabin-pin {
             padding: 4px 8px !important;
             border-radius: 11px !important;
@@ -58,8 +55,6 @@
             padding: 2px 7px !important;
             font-size: 9.5px !important;
         }
-
-        /* Indikator Auto-Save di Top Bar */
         .autosave-chip {
             background: #dcfce7;
             color: #166534;
@@ -69,8 +64,6 @@
             font-size: 10px;
             font-weight: 800;
         }
-
-        /* Tombol Klaim Semua mengambang di atas Dock */
         #claim-all-banner {
             position: fixed;
             bottom: 68px;
@@ -93,9 +86,6 @@
             align-items: center;
             gap: 8px;
             animation: pulseClaim 1.6s infinite;
-        }
-        .btn-claim-all:hover {
-            transform: scale(1.04);
         }
         @keyframes pulseClaim {
             0%, 100% { box-shadow: 0 8px 22px rgba(22, 163, 74, 0.42); }
@@ -153,8 +143,8 @@
 
     <div id="toast-area"></div>
 
-    <script src="core.js"></script>
-    <script src="addons.js"></script>
-    <script src="cloud-mabar.js"></script>
+    <script src="core.js?v=2.1"></script>
+    <script src="addons.js?v=2.1"></script>
+    <script src="cloud-mabar.js?v=2.1"></script>
 </body>
 </html>
