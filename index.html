@@ -8,250 +8,59 @@
     <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
     <link rel="stylesheet" href="style.css" />
     <style>
-        html, body {
-            margin: 0;
-            padding: 0;
-            width: 100%;
-            height: 100%;
-            overflow: hidden;
-            font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
-        }
-        #game-container {
-            position: relative;
-            width: 100vw;
-            height: 100vh;
-            overflow: hidden;
-        }
-        #game-canvas {
-            display: block;
-            width: 100%;
-            height: 100%;
-        }
-
-        /* Label di atas objek 3D */
-        #world-ui {
-            position: fixed;
-            inset: 0;
-            pointer-events: none;
-            z-index: 2500;
-        }
-        #world-ui > *,
-        .cabin-pin,
-        .landmark-tag {
-            transform: translate(-50%, -100%);
-            position: absolute;
-        }
-        .cabin-pin, .landmark-tag {
-            background: rgba(255, 251, 235, 0.94) !important;
-            color: #1c1917 !important;
-            border: 1.5px solid #d97706 !important;
-            border-radius: 9px !important;
-            padding: 2px 7px !important;
-            font-size: 10px !important;
-            line-height: 1.25 !important;
-            white-space: nowrap;
-            box-shadow: 0 3px 8px rgba(0, 0, 0, 0.22);
-        }
-        .cabin-pin.urgent {
-            background: #fef2f2 !important;
-            border-color: #dc2626 !important;
-            color: #991b1b !important;
-        }
-        .cabin-pin.vacant {
-            background: rgba(255, 255, 255, 0.88) !important;
-            border-color: #a8a29e !important;
-            color: #57534e !important;
-        }
-        .pin-title {
-            font-weight: 700;
-            font-size: 10px;
-        }
-        .pin-sub {
-            font-size: 9.5px;
-            opacity: 0.9;
-        }
-
-        /* Top HUD bar solid & rapi */
-        #top-hud {
-            position: fixed !important;
-            top: 10px !important;
-            left: 50% !important;
-            transform: translateX(-50%) !important;
-            z-index: 4500 !important;
-            display: flex !important;
-            flex-wrap: wrap;
-            gap: 6px;
-            background: #fffbeb !important;
-            color: #1c1917 !important;
-            border: 2px solid #f59e0b !important;
-            padding: 5px 10px !important;
-            border-radius: 14px !important;
-            font-size: 11.5px !important;
-            align-items: center;
-            box-shadow: 0 6px 16px rgba(0, 0, 0, 0.2);
-            max-width: 94vw;
-        }
-        .hud-pill-group {
-            display: flex !important;
-            flex-wrap: wrap;
-            gap: 5px;
-            align-items: center;
-        }
-        .hud-pill {
-            background: #fef3c7 !important;
-            color: #451a03 !important;
-            border: 1px solid #fcd34d !important;
-            padding: 2px 7px !important;
-            border-radius: 8px !important;
-            font-weight: 600;
-        }
-
-        /* Bottom dock solid & rapi */
-        #bottom-dock {
-            position: fixed !important;
-            bottom: 10px !important;
-            left: 50% !important;
-            transform: translateX(-50%) !important;
-            z-index: 4500 !important;
-            display: flex !important;
-            flex-wrap: wrap;
-            justify-content: center;
-            gap: 5px;
-            background: #fffbeb !important;
-            border: 2px solid #f59e0b !important;
-            padding: 5px 8px !important;
-            border-radius: 14px !important;
-            box-shadow: 0 6px 16px rgba(0, 0, 0, 0.22);
-            max-width: 96vw;
-        }
-        .dock-tab, .btn-resort {
-            background: #f59e0b !important;
-            color: #ffffff !important;
-            border: 1px solid #d97706 !important;
-            border-radius: 8px !important;
-            padding: 5px 9px !important;
-            font-size: 11.5px !important;
-            font-weight: 700 !important;
-            cursor: pointer;
-        }
-        .dock-tab:hover, .btn-resort:hover {
-            background: #d97706 !important;
-        }
-        .btn-resort.btn-sage {
-            background: #16a34a !important;
-            border-color: #15803d !important;
-        }
-        .btn-resort.btn-coral {
-            background: #dc2626 !important;
-            border-color: #b91c1c !important;
-        }
-
-        /* Modal / sheet */
-        #sheet-overlay {
-            position: fixed;
-            inset: 0;
-            background: rgba(15, 23, 42, 0.6);
-            z-index: 7000;
-            display: none;
-            align-items: center;
-            justify-content: center;
-            padding: 16px;
-        }
-        .sheet-card {
-            background: #fff;
-            color: #1e293b;
-            width: 100%;
-            max-width: 480px;
-            max-height: 82vh;
-            overflow-y: auto;
-            border-radius: 16px;
-            padding: 16px;
-            box-shadow: 0 20px 40px rgba(0, 0, 0, 0.35);
-        }
-        .sheet-head {
-            display: flex;
-            justify-content: space-between;
-            align-items: center;
-            margin-bottom: 12px;
-        }
-        .item-row {
-            display: flex;
-            justify-content: space-between;
-            align-items: center;
-            gap: 10px;
-            border: 1px solid #e2e8f0;
-            border-radius: 10px;
-            padding: 10px;
-            margin-bottom: 8px;
-        }
-        .groom-box {
-            background: #f0fdf4;
-            border: 1px solid #86efac;
-            border-radius: 10px;
-            padding: 10px;
-            margin-top: 10px;
-        }
-        .groom-bar-bg {
-            width: 100%;
-            height: 10px;
-            background: #dcfce7;
-            border-radius: 999px;
-            overflow: hidden;
-            margin: 8px 0;
-        }
-        .groom-bar-fill {
-            width: 0%;
-            height: 100%;
-            background: #16a34a;
-            transition: width 0.2s;
-        }
-
-        /* Toast dipindah ke kanan atas agar tidak menimpa top-hud */
+        /* Geser toast ke pojok kanan atas agar tidak menumpuk di tengah */
         #toast-area {
-            position: fixed !important;
-            top: 66px !important;
-            right: 14px !important;
+            top: 68px !important;
             left: auto !important;
+            right: 16px !important;
             transform: none !important;
-            z-index: 8000 !important;
-            display: flex;
-            flex-direction: column;
-            gap: 6px;
-            pointer-events: none;
-            max-width: 310px;
+            width: min(82vw, 310px) !important;
+            align-items: flex-end !important;
+            z-index: 60 !important;
         }
         .toast-msg {
-            background: rgba(28, 25, 23, 0.92) !important;
-            color: #fffbeb !important;
-            border-left: 4px solid #f59e0b !important;
-            padding: 7px 11px !important;
-            border-radius: 9px !important;
-            font-size: 11px !important;
-            line-height: 1.35;
-            box-shadow: 0 5px 14px rgba(0, 0, 0, 0.25);
+            text-align: right !important;
+        }
+        /* Rapikan ukuran pin agar tidak terlalu besar menutupi bangunan */
+        .cabin-pin {
+            padding: 3px 7px !important;
+            border-radius: 10px !important;
+        }
+        .pin-title {
+            font-size: 10px !important;
+        }
+        .pin-sub {
+            font-size: 9px !important;
+        }
+        .landmark-tag {
+            padding: 2px 7px !important;
+            font-size: 9.5px !important;
         }
     </style>
 </head>
 <body>
-    <div id="game-container">
+    <div id="game-container" style="position:relative;width:100vw;height:100vh;overflow:hidden;">
         <canvas id="game-canvas"></canvas>
     </div>
 
     <div id="world-ui"></div>
 
-    <div id="top-hud">
-        <span id="ui-weather-ico">☀️</span>
+    <div id="top-bar">
+        <div class="resort-badge">
+            <span id="ui-weather-ico">☀️</span>
+            <span>Klinik Meong</span>
+            <span class="lvl-chip">Lv <strong id="ui-lvl">1</strong> (<span id="ui-exp">0</span> EXP)</span>
+        </div>
         <div class="hud-pill-group">
-            <div class="hud-pill">Lv <strong id="ui-lvl">1</strong> (<span id="ui-exp">0</span> EXP)</div>
-            <div class="hud-pill">Hari <strong id="ui-day">1</strong> • <strong id="ui-clock">07:30</strong></div>
-            <div class="hud-pill">💰 Rp <strong id="ui-money">500.000</strong></div>
+            <div class="hud-pill">📅 Hari <strong id="ui-day">1</strong> • <strong id="ui-clock">04:00</strong></div>
+            <div class="hud-pill">💰 Rp <strong id="ui-money">550.000</strong></div>
             <div class="hud-pill">🐟 <strong id="ui-food">12</strong> • 💊 <strong id="ui-med">5</strong> • 🧴 <strong id="ui-soap">5</strong></div>
             <div class="hud-pill">🛎️ <strong id="guest-count">0</strong></div>
         </div>
     </div>
 
-    <div id="bottom-dock">
-        <button class="dock-tab" onclick="openSheet('guests')">🛎️ Tamu</button>
+    <div id="resort-dock">
+        <button class="dock-tab primary" onclick="openSheet('guests')">🛎️ Tamu</button>
         <button class="dock-tab" onclick="openSheet('cabins')">🏡 Rumah</button>
         <button class="dock-tab" onclick="openSheet('expand')">🔨 Bangun</button>
         <button class="dock-tab" onclick="openSheet('supplies')">🛒 Suplai</button>
@@ -263,9 +72,9 @@
 
     <div id="sheet-overlay" onclick="if(event.target===this) closeSheet()">
         <div class="sheet-card">
-            <div class="sheet-head">
+            <div class="sheet-top">
                 <strong id="sheet-title">Menu</strong>
-                <button class="btn-resort btn-coral" onclick="closeSheet()">✕</button>
+                <button class="close-pill" onclick="closeSheet()">✕</button>
             </div>
             <div id="sheet-body"></div>
         </div>
