@@ -24,7 +24,6 @@
         <canvas id="game-canvas" style="display:block;width:100%;height:100%;"></canvas>
     </div>
 
-    <!-- Wadah aman untuk elemen UI bawaan core.js & addons.js agar tidak null -->
     <div id="km-legacy-ui-fallback">
         <div id="toast-container"></div>
         <div id="pins-container"></div>
@@ -33,7 +32,6 @@
     </div>
 
     <script>
-        // Cegah crash jika core.js / addons.js mencari elemen DOM tertentu yang belum ada
         (function () {
             const origGetById = document.getElementById.bind(document);
             document.getElementById = function (id) {
