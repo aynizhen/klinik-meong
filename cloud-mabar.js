@@ -1,5 +1,5 @@
 // ==========================================
-// KLINIK MEONG - CLOUD SAVE & MABAR SYSTEM
+// KLINIK MEONG - CLOUD SAVE & MABAR SYSTEM (v2)
 // ==========================================
 const SUPABASE_URL = 'https://bcnvfdqroexfugjtwfhv.supabase.co';
 const SUPABASE_KEY = 'sb_publishable_ExZK_fX7weHWRsbdlR2EnA_CkSSx5xX';
@@ -177,15 +177,21 @@ async function initSupabase() {
     if (!window.supabase) return;
     sbClient = window.supabase.createClient(SUPABASE_URL, SUPABASE_KEY);
 
-    const { data: { session } } = await sbClient.auth.getSession();
-    if (session && session.user) {
-        currentUser = session.user;
-        await loadPlayerProfile();
+    // Cek error OAuth dari URL jika ada
+    const urlParams = new URLSearchParams(window.location.search);
+    const hashParams = new URLSearchParams(window.location.hash.substring(1));
+    const authError = urlParams.get('error_description') || hashParams.get('error_description');
+    if (authError) {
+        document.getElementById('km-auth-err').textContent = 'Login Google gagal: ' + authError;
     }
 
     sbClient.auth.onAuthStateChange(async (event, session) => {
-        if (event === 'SIGNED_IN' && session && !currentProfile) {
+        if ((event === 'SIGNED_IN' || event === 'INITIAL_SESSION') && session && session.user && !currentProfile) {
             currentUser = session.user;
+            // Bersihkan hash/code OAuth dari address bar agar rapi
+            if (window.location.hash.includes('access_token') || window.location.search.includes('code=')) {
+                window.history.replaceState({}, document.title, window.location.pathname);
+            }
             await loadPlayerProfile();
         }
     });
@@ -193,11 +199,11 @@ async function initSupabase() {
 
 async function loginWithGoogle() {
     const errBox = document.getElementById('km-auth-err');
-    errBox.textContent = '';
+    errBox.textContent = 'Menghubungkan ke Google...';
     const { error } = await sbClient.auth.signInWithOAuth({
         provider: 'google',
         options: {
-            redirectTo: window.location.origin
+            redirectTo: window.location.origin + window.location.pathname
         }
     });
     if (error) errBox.textContent = 'Gagal login Google: ' + error.message;
@@ -253,7 +259,7 @@ async function handleAuthSubmit() {
 
             if (data.user) {
                 currentUser = data.user;
-                const { error: profErr } = await sbClient.from('players').insert([{
+                await sbClient.from('players').upsert([{
                     id: currentUser.id,
                     username: rawUser,
                     money: 150000,
@@ -261,7 +267,6 @@ async function handleAuthSubmit() {
                     day: 1,
                     save_data: {}
                 }]);
-                if (profErr) throw profErr;
                 await loadPlayerProfile();
             }
         } else {
@@ -282,45 +287,54 @@ async function handleAuthSubmit() {
 }
 
 async function loadPlayerProfile() {
-    let { data, error } = await sbClient
-        .from('players')
-        .select('*')
-        .eq('id', currentUser.id)
-        .single();
+    const metaName = currentUser.user_metadata?.full_name || currentUser.email?.split('@')[0] || 'Dokter';
+    const baseName = metaName.replace(/[^a-zA-Z0-9_ ]/g, '').trim().slice(0, 14) || 'Dokter';
+    const fallbackProfile = {
+        id: currentUser.id,
+        username: baseName,
+        money: 150000,
+        level: 1,
+        day: 1,
+        save_data: {}
+    };
 
-    // Jika pertama kali login via Google, otomatis buatkan profil pemain baru
-    if (!data) {
-        const metaName = currentUser.user_metadata?.full_name || currentUser.email?.split('@')[0] || 'Dokter';
-        const baseName = metaName.replace(/[^a-zA-Z0-9_ ]/g, '').trim().slice(0, 14) || 'Dokter';
-        const uniqueSuffix = Math.floor(100 + Math.random() * 900);
-        const generatedUsername = `${baseName}#${uniqueSuffix}`;
-
-        const { data: newProf, error: insertErr } = await sbClient
+    try {
+        let { data } = await sbClient
             .from('players')
-            .insert([{
-                id: currentUser.id,
-                username: generatedUsername,
-                money: 150000,
-                level: 1,
-                day: 1,
-                save_data: {}
-            }])
-            .select()
-            .single();
+            .select('*')
+            .eq('id', currentUser.id)
+            .maybeSingle();
 
-        if (!insertErr && newProf) data = newProf;
-    }
+        if (!data) {
+            const uniqueSuffix = Math.floor(100 + Math.random() * 900);
+            fallbackProfile.username = `${baseName}#${uniqueSuffix}`;
 
-    if (data) {
-        currentProfile = data;
-        if (data.save_data && Object.keys(data.save_data).length > 0) {
-            localStorage.setItem('klinik_meong_save', JSON.stringify(data.save_data));
-            if (typeof window.loadGameData === 'function') {
-                window.loadGameData(data.save_data);
+            const { data: newProf, error: insertErr } = await sbClient
+                .from('players')
+                .insert([fallbackProfile])
+                .select()
+                .maybeSingle();
+
+            if (!insertErr && newProf) {
+                data = newProf;
+            } else {
+                console.warn('Info insert profil:', insertErr?.message);
+                data = fallbackProfile;
             }
         }
-        startMabarSession();
+
+        currentProfile = data || fallbackProfile;
+    } catch (e) {
+        currentProfile = fallbackProfile;
     }
+
+    if (currentProfile.save_data && Object.keys(currentProfile.save_data).length > 0) {
+        localStorage.setItem('klinik_meong_save', JSON.stringify(currentProfile.save_data));
+        if (typeof window.loadGameData === 'function') {
+            window.loadGameData(currentProfile.save_data);
+        }
+    }
+    startMabarSession();
 }
 
 function playAsGuest() {
@@ -353,14 +367,15 @@ async function syncCloudSave(manual = false) {
 
     const { error } = await sbClient
         .from('players')
-        .update({
+        .upsert({
+            id: currentUser.id,
+            username: currentProfile?.username || 'Dokter',
             money: Math.floor(currentMoney),
             level: currentLevel,
             day: currentDay,
             save_data: rawSave,
             updated_at: new Date().toISOString()
-        })
-        .eq('id', currentUser.id);
+        });
 
     if (manual) {
         btn.textContent = error ? '❌ Gagal' : '✅ Tersimpan!';
