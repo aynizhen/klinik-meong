@@ -39,7 +39,7 @@ const Sound = {
   warn() { this.tone(220, 'sawtooth', 0.25, 160); }
 };
 
-// ================= PROCEDURAL TEXTURE GENERATOR (HD COZY STYLE) =================
+// ================= PROCEDURAL TEXTURE GENERATOR =================
 const Textures = {
   make(w, h, drawFn, repeatX = 1, repeatY = 1) {
     const c = document.createElement('canvas');
@@ -152,7 +152,7 @@ const Textures = {
 
 // ================= RESORT STATE =================
 const CARE_THRESHOLD = 40;
-const MAX_HOUSE_FLOORS = 3; // Tiap rumah bisa di-upgrade sampai 3 lantai ke atas (12 kandang/rumah!)
+const MAX_HOUSE_FLOORS = 3;
 
 const RESORT = {
   day: 1,
@@ -334,7 +334,7 @@ function updateClaimAllBanner() {
   }
 }
 
-function upgradeCabinFloor(cabinId) {
+function upgradeCabinFloor(cabinId, reopenTab = 'cabin') {
   const cab = cabins.find(c => c.id === cabinId);
   if (!cab) return;
   const curFloors = cab.floors || 1;
@@ -360,10 +360,15 @@ function upgradeCabinFloor(cabinId) {
   refreshTopBar();
   saveGame(false);
   toast(`🏢 ${cab.id} naik menjadi ${cab.floors} Lantai (${targetSlots} Kandang & bonus tarif +15%)!`);
-  openCabinDetail(cabinId);
+
+  if (reopenTab === 'expand') {
+    openSheet('expand');
+  } else {
+    openCabinDetail(cabinId);
+  }
 }
 
-// ================= TAMU & MOBIL (RAMAI LANCAR, TIDAK SPAM MENUMPUK) =================
+// ================= TAMU & MOBIL =================
 function spawnIncomingGuest() {
   if (guestQueue.length >= 8) return;
   if (!isResortOpenHours()) return;
@@ -412,7 +417,7 @@ function updateGuestBadge() {
   if (el) el.innerText = guestQueue.length;
 }
 
-// ================= THREE.JS HD COZY RENDERER & LIGHTING =================
+// ================= THREE.JS HD COZY RENDERER =================
 const canvas = document.getElementById('game-canvas');
 const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, powerPreference: 'high-performance' });
 renderer.setSize(window.innerWidth, window.innerHeight);
@@ -561,7 +566,6 @@ function createPersonMesh(shirtColor, pantsColor, hasDog = false) {
 }
 
 function buildResortGrounds() {
-  // Lahan rumput diperluas (68 x 62) siap untuk ekspansi fitur baru
   const meadow = new THREE.Mesh(
     new THREE.BoxGeometry(68, 0.8, 62),
     new THREE.MeshStandardMaterial({ map: Textures.grass(), roughness: 0.92 })
@@ -812,7 +816,7 @@ function createDetailedPet3D(hexColor, sick = false, needsGroom = false) {
   return g;
 }
 
-// ================= BANGUNAN BERTINGKAT 3D (VERTICAL MULTI-FLOOR) =================
+// ================= BANGUNAN BERTINGKAT 3D =================
 function buildStyledPetHouse(cab, idx) {
   const unlocked = idx < RESORT.cabinsUnlocked;
   const grp = new THREE.Group();
@@ -869,11 +873,9 @@ function buildStyledPetHouse(cab, idx) {
   });
   const frameMat = new THREE.MeshStandardMaterial({ color: theme.frame, roughness: 0.5 });
 
-  // Susun lantai secara vertikal ke atas (f = 0, 1, 2)
   for (let f = 0; f < numFloors; f++) {
     const baseY = 0.24 + f * FLOOR_H;
 
-    // Dak lantai pembatas antar tingkat (untuk lantai 2 ke atas)
     if (f > 0) {
       const midSlab = new THREE.Mesh(new THREE.BoxGeometry(W + 0.18, 0.14, D + 0.18), slabMat);
       midSlab.position.y = baseY;
@@ -913,7 +915,6 @@ function buildStyledPetHouse(cab, idx) {
     divZ.position.set(0, baseY + 0.25, 0);
     grp.add(backWallLeft, backWallRight, winPane, frontGlassRight, frontGlassLeft, divX, divZ);
 
-    // 4 kandang & hewan di lantai f
     KENNEL_OFFSETS.forEach((kOff, localIdx) => {
       const slotIdx = f * 4 + localIdx;
       const bed = new THREE.Mesh(
@@ -940,7 +941,6 @@ function buildStyledPetHouse(cab, idx) {
     });
   }
 
-  // Atap diletakkan tepat di atas lantai paling tinggi
   const topY = 0.24 + numFloors * FLOOR_H;
 
   if (cab.style === 'cottage') {
@@ -1178,7 +1178,6 @@ function handleDirectBuildingTap(clientX, clientY) {
     if (!act) return;
     if (act.type === 'cabin') {
       const cab = cabins.find(c => c.id === act.cabinId);
-      // Jika rumah punya uang mengendap, ketuk pertama langsung mencairkan kas rumah itu; ketuk berikutnya buka menu kamar
       if (cab && cab.pendingIncome > 0) {
         claimCabinIncome(cab.id);
       } else {
@@ -1267,7 +1266,6 @@ window.addEventListener('pointermove', e => {
   focusPoint.addScaledVector(camRight, -dx * panSpeed);
   focusPoint.addScaledVector(camForward, dy * panSpeed);
 
-  // Batas kamera diperlebar agar seluruh lahan ekstensi bisa dijelajahi
   focusPoint.x = Math.max(-24, Math.min(24, focusPoint.x));
   focusPoint.z = Math.max(-20, Math.min(20, focusPoint.z));
 
@@ -1434,7 +1432,7 @@ function openCabinDetail(cabinId) {
       </div>
       <div style="display:flex; gap:6px; flex-wrap:wrap;">
         ${pending > 0 ? `<button class="btn-resort btn-sage" onclick="claimCabinIncome('${cab.id}'); openCabinDetail('${cab.id}');">Klaim Kas</button>` : ''}
-        <button class="btn-resort" ${curFloors >= MAX_HOUSE_FLOORS ? 'disabled' : ''} onclick="upgradeCabinFloor('${cab.id}')">
+        <button class="btn-resort" ${curFloors >= MAX_HOUSE_FLOORS ? 'disabled' : ''} onclick="upgradeCabinFloor('${cab.id}', 'cabin')">
           ${curFloors >= MAX_HOUSE_FLOORS ? 'Max 3 Lantai' : `🏢 Tambah Lantai ${curFloors + 1} (Rp ${upgCost.toLocaleString('id-ID')})`}
         </button>
       </div>
@@ -1668,12 +1666,31 @@ function openSheet(tab) {
   }
 
   if (tab === 'expand') {
-    title.innerText = '🔨 Bangun & Perluas Resort';
+    title.innerText = '🔨 Bangun & Upgrade Tingkat Resort';
     const nextCabCost = RESORT.cabinsUnlocked * 250000;
     const nextHouse = CABIN_SLOTS[RESORT.cabinsUnlocked];
+
+    const floorUpgradesHTML = cabins.slice(0, RESORT.cabinsUnlocked).map(c => {
+      const fl = c.floors || 1;
+      const isMax = fl >= MAX_HOUSE_FLOORS;
+      const upgCost = getFloorUpgradeCost(c);
+      return `
+        <div class="item-row" style="background:#fffbeb; border-color:#f59e0b;">
+          <div>
+            <strong>🏢 Upgrade Tingkat ${c.id} (${c.title}) — Lantai ${fl}/${MAX_HOUSE_FLOORS}</strong><br/>
+            <small>${isMax ? 'Sudah maksimal 3 lantai (12 kandang, bonus +30%).' : `Naik ke Lantai ${fl + 1}: kapasitas jadi ${(fl + 1) * 4} kandang & bonus tarif +15%.`}</small>
+          </div>
+          <button class="btn-resort" ${isMax ? 'disabled' : ''} onclick="upgradeCabinFloor('${c.id}', 'expand')">
+            ${isMax ? 'Max Lt.3' : 'Rp ' + upgCost.toLocaleString('id-ID')}
+          </button>
+        </div>
+      `;
+    }).join('');
+
     body.innerHTML = `
+      ${floorUpgradesHTML}
       <div class="item-row">
-        <div><strong>🏡 Bangun ${nextHouse ? `${nextHouse.id} (${nextHouse.title})` : 'Rumah Villa'} (${RESORT.cabinsUnlocked}/6)</strong><br/><small>Menambah rumah baru (bisa di-upgrade bertingkat sampai 3 lantai / 12 kandang).</small></div>
+        <div><strong>🏡 Bangun ${nextHouse ? `${nextHouse.id} (${nextHouse.title})` : 'Rumah Villa'} (${RESORT.cabinsUnlocked}/6)</strong><br/><small>Menambah rumah baru (bisa di-upgrade bertingkat sampai 3 lantai).</small></div>
         <button class="btn-resort btn-coral" ${RESORT.cabinsUnlocked >= 6 ? 'disabled' : ''} onclick="buyExpansion('cabin', ${nextCabCost})">${RESORT.cabinsUnlocked >= 6 ? 'Maksimal' : 'Rp ' + nextCabCost.toLocaleString('id-ID')}</button>
       </div>
       <div class="item-row">
@@ -1958,7 +1975,6 @@ setInterval(() => {
     }
   }
 
-  // Mobil tamu datang lebih ramai & lancar (setiap 3-6 tick) selama antrean < 8
   nextArrivalCountdown--;
   if (nextArrivalCountdown <= 0) {
     spawnIncomingGuest();
@@ -2006,7 +2022,6 @@ setInterval(() => {
   refreshTopBar();
 }, 1300);
 
-// Full Auto-Save otomatis setiap 10 detik (Lokal + Cloud)
 setInterval(() => {
   saveGame(false);
   if (typeof window.syncCloudSave === 'function') {
@@ -2014,7 +2029,7 @@ setInterval(() => {
   }
 }, 10000);
 
-// ================= SAVE & LOAD (FULL AUTO-SAVE) =================
+// ================= SAVE & LOAD =================
 const MASTER_SAVE_KEY = 'klinik_meong_master_save';
 
 function pulseAutoSaveBadge() {
