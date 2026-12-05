@@ -1,393 +1,560 @@
-// ================= KLINIK MEONG ADDONS v2.0 (STAFF 40%, CAT CAFE, VIP & DAILY QUEST) =================
-(function () {
-  const DEFAULT_ADDON_STATE = {
-    staff: {
-      rina: { hired: true, level: 1, salary: 120000 },
-      budi: { hired: true, level: 1, salary: 140000 },
-      siska: { hired: false, level: 1, salary: 220000 }
-    },
-    cafeLevel: 0, // 0 = belum dibangun, 1..5 = level Cat Cafe & Photobooth
-    cafePendingIncome: 0,
-    dailyQuest: null,
-    vipCount: 0,
-    lastPayrollMonth: 1
-  };
+// ================= ADDONS.JS v3.0 — UPGRADE 5 LANTAI & BANGUNAN TEMATIK DETAIL =================
 
-  function ensureAddonState() {
-    if (!RESORT.addonsData) RESORT.addonsData = {};
-    const d = RESORT.addonsData;
-    if (!d.staff) d.staff = JSON.parse(JSON.stringify(DEFAULT_ADDON_STATE.staff));
-    if (typeof d.cafeLevel !== 'number') d.cafeLevel = 0;
-    if (typeof d.cafePendingIncome !== 'number') d.cafePendingIncome = 0;
-    if (typeof d.vipCount !== 'number') d.vipCount = 0;
-    if (!d.dailyQuest) d.dailyQuest = generateDailyQuest(RESORT.day || 1);
-    return d;
+// 1. BUKA BATAS TINGKAT RUMAH DARI 3 LANTAI MENJADI 5 LANTAI
+const EXTENDED_MAX_FLOORS = 5;
+
+window.getFloorUpgradeCost = function(cab) {
+  const fl = Math.max(1, Number(cab.floors) || 1);
+  const priceTable = { 1: 320000, 2: 680000, 3: 1250000, 4: 2100000 };
+  return priceTable[fl] || 2500000;
+};
+
+window.upgradeCabinFloor = function(cabinId, reopenTab = 'cabin') {
+  const cab = cabins.find(c => c.id === cabinId);
+  if (!cab) return;
+  const curFloors = cab.floors || 1;
+  if (curFloors >= EXTENDED_MAX_FLOORS) {
+    return toast(`🏆 ${cab.id} sudah mencapai batas tertinggi (${EXTENDED_MAX_FLOORS} Lantai)!`);
+  }
+  const cost = getFloorUpgradeCost(cab);
+  if (RESORT.money < cost) {
+    return toast(`❌ Saldo kurang! Butuh Rp ${cost.toLocaleString('id-ID')} untuk bangun Lantai ${curFloors + 1}.`);
   }
 
-  function generateDailyQuest(dayNum) {
-    const templates = [
-      { id: 'care_pets', title: 'Rawat & Jaga Semua Anabul Tetap Sehat', target: 4, reward: 180000 },
-      { id: 'serve_guests', title: 'Layani Check-In Tamu Baru Hari Ini', target: 3, reward: 220000 },
-      { id: 'earn_cash', title: 'Kumpulkan Pendapatan Harian Resort', target: 450000, reward: 250000 }
-    ];
-    const pick = templates[(dayNum - 1) % templates.length];
-    return {
-      day: dayNum,
-      id: pick.id,
-      title: pick.title,
-      target: pick.target,
-      progress: 0,
-      reward: pick.reward,
-      claimed: false
+  RESORT.money -= cost;
+  RESORT.totalSpent += cost;
+  cab.floors = curFloors + 1;
+  const targetSlots = cab.floors * 4;
+  while (cab.slots.length < targetSlots) cab.slots.push(null);
+
+  adjustReputation(0.2);
+  Sound.build();
+  gainExp(60);
+  rebuildResortVisuals();
+  buildPinsUI();
+  refreshTopBar();
+  saveGame(false);
+  toast(`🏢 ${cab.id} naik menjadi ${cab.floors} Lantai (${targetSlots} Kandang & bonus tarif +${(cab.floors - 1) * 15}%)!`);
+
+  if (reopenTab === 'expand') {
+    openSheet('expand');
+  } else {
+    openCabinDetail(cabinId);
+  }
+};
+
+// 2. DATA FASILITAS TEMATIK BARU
+function getThemeState() {
+  if (!RESORT.addonsData.buildings) {
+    RESORT.addonsData.buildings = {
+      warung: false,
+      resto: false,
+      boutique: false,
+      hospital: false
     };
   }
+  return RESORT.addonsData.buildings;
+}
 
-  // Tambah tombol "Staf & Gaji" di Dock Bawah
-  function injectAddonDockButton() {
-    const slot = document.getElementById('addon-dock-slot');
-    if (!slot || document.getElementById('btn-staff-addon')) return;
-    const btn = document.createElement('button');
-    btn.id = 'btn-staff-addon';
-    btn.className = 'dock-tab';
-    btn.innerText = '🧑‍⚕️ Staf & Café';
-    btn.onclick = () => openSheet('staff_cafe');
-    slot.appendChild(btn);
-  }
-
-  // Bangun 3D VIP Cat Cafe & Photobooth di lahan perluasan kanan (x: 15.2, z: -1.5)
-  GameHooks.register('onBuildWorld', ({ dynamicLayer, worldAnchors, registerClickable }) => {
-    const d = ensureAddonState();
-    const cx = 15.2, cz = -1.5;
-    const cafeGrp = new THREE.Group();
-
-    const base = new THREE.Mesh(
-      new THREE.BoxGeometry(5.0, d.cafeLevel > 0 ? 2.3 : 0.4, 4.6),
-      new THREE.MeshStandardMaterial({
-        color: d.cafeLevel > 0 ? 0xfef3c7 : 0x84cc16,
-        roughness: 0.65
-      })
+// 3. HELPER PEMBUAT DETAIL ARSITEKTUR (KANOPI BELANG, MEJA PAYUNG, JENDELA)
+function createStripedAwning(width, depth, colorA, colorB) {
+  const grp = new THREE.Group();
+  const stripes = 6;
+  const sw = width / stripes;
+  for (let i = 0; i < stripes; i++) {
+    const piece = new THREE.Mesh(
+      new THREE.BoxGeometry(sw, 0.12, depth),
+      new THREE.MeshStandardMaterial({ color: i % 2 === 0 ? colorA : colorB, roughness: 0.5 })
     );
-    base.position.set(cx, d.cafeLevel > 0 ? 1.15 : 0.2, cz);
-    base.castShadow = true;
-    base.receiveShadow = true;
-    cafeGrp.add(base);
+    piece.position.x = -width / 2 + sw / 2 + i * sw;
+    grp.add(piece);
+  }
+  grp.rotation.x = 0.24;
+  return grp;
+}
 
-    if (d.cafeLevel > 0) {
-      const roof = new THREE.Mesh(
-        new THREE.ConeGeometry(3.8, 1.6, 4),
-        new THREE.MeshStandardMaterial({ color: 0xdb2777, roughness: 0.5 })
+function createParasolTable(umbrellaColor) {
+  const grp = new THREE.Group();
+  // Meja bundar
+  const tableTop = new THREE.Mesh(
+    new THREE.CylinderGeometry(0.55, 0.55, 0.08, 16),
+    new THREE.MeshStandardMaterial({ color: 0xfafaf9, roughness: 0.4 })
+  );
+  tableTop.position.y = 0.65;
+  tableTop.castShadow = true;
+
+  const tableLeg = new THREE.Mesh(
+    new THREE.CylinderGeometry(0.07, 0.12, 0.65, 10),
+    new THREE.MeshStandardMaterial({ color: 0x334155 })
+  );
+  tableLeg.position.y = 0.32;
+
+  // Payung taman
+  const pole = new THREE.Mesh(
+    new THREE.CylinderGeometry(0.035, 0.035, 1.9, 8),
+    new THREE.MeshStandardMaterial({ color: 0x78350f })
+  );
+  pole.position.y = 0.95;
+
+  const canopy = new THREE.Mesh(
+    new THREE.ConeGeometry(1.15, 0.48, 12),
+    new THREE.MeshStandardMaterial({ color: umbrellaColor, roughness: 0.6 })
+  );
+  canopy.position.y = 1.85;
+  canopy.castShadow = true;
+
+  // 2 Kursi kayu
+  [-0.75, 0.75].forEach(cx => {
+    const seat = new THREE.Mesh(
+      new THREE.BoxGeometry(0.36, 0.08, 0.36),
+      new THREE.MeshStandardMaterial({ color: 0xb45309 })
+    );
+    seat.position.set(cx, 0.38, 0);
+    const back = new THREE.Mesh(
+      new THREE.BoxGeometry(0.08, 0.4, 0.36),
+      new THREE.MeshStandardMaterial({ color: 0x92400e })
+    );
+    back.position.set(cx + (cx > 0 ? 0.14 : -0.14), 0.58, 0);
+    grp.add(seat, back);
+  });
+
+  grp.add(tableTop, tableLeg, pole, canopy);
+  return grp;
+}
+
+// 4. RENDER BANGUNAN 3D SESUAI ROLE-NYA
+GameHooks.register('onBuildWorld', ({ dynamicLayer, worldAnchors, registerClickable }) => {
+  const bState = getThemeState();
+
+  // ---------------- A. WARUNG KOPI & CEMILAN (Kiri Depan: x = -14.5, z = 10.2) ----------------
+  const wx = -14.8, wz = 9.8;
+  const warungGrp = new THREE.Group();
+  warungGrp.position.set(wx, 0, wz);
+
+  if (bState.warung) {
+    // Dek lantai papan kayu
+    const deck = new THREE.Mesh(
+      new THREE.BoxGeometry(4.6, 0.22, 4.0),
+      new THREE.MeshStandardMaterial({ map: Textures.woodPath(), roughness: 0.75 })
+    );
+    deck.position.y = 0.11;
+    deck.receiveShadow = true;
+
+    // Dinding belakang & samping kayu hangat
+    const wallBack = new THREE.Mesh(
+      new THREE.BoxGeometry(4.2, 2.2, 0.2),
+      new THREE.MeshStandardMaterial({ map: Textures.woodWall('#fef3c7', '#d97706'), roughness: 0.65 })
+    );
+    wallBack.position.set(0, 1.2, -1.6);
+    wallBack.castShadow = true;
+
+    const wallLeft = new THREE.Mesh(
+      new THREE.BoxGeometry(0.2, 2.2, 3.2),
+      new THREE.MeshStandardMaterial({ map: Textures.woodWall('#fef3c7', '#d97706'), roughness: 0.65 })
+    );
+    wallLeft.position.set(-2.0, 1.2, -0.1);
+    wallLeft.castShadow = true;
+
+    // Meja bar saji & etalase kaca toples kue
+    const counter = new THREE.Mesh(
+      new THREE.BoxGeometry(3.4, 0.95, 0.75),
+      new THREE.MeshStandardMaterial({ color: 0x92400e, roughness: 0.6 })
+    );
+    counter.position.set(0.1, 0.68, -0.35);
+    counter.castShadow = true;
+
+    const displayGlass = new THREE.Mesh(
+      new THREE.BoxGeometry(1.3, 0.55, 0.55),
+      new THREE.MeshStandardMaterial({ color: 0xe0f2fe, transparent: true, opacity: 0.45 })
+    );
+    displayGlass.position.set(-0.75, 1.4, -0.35);
+
+    // Toples kerupuk / kue warna-warni di etalase
+    [0xef4444, 0xf59e0b, 0x22c55e].forEach((jc, ji) => {
+      const jar = new THREE.Mesh(
+        new THREE.CylinderGeometry(0.14, 0.14, 0.34, 10),
+        new THREE.MeshStandardMaterial({ color: jc })
       );
-      roof.position.set(cx, 3.05, cz);
-      roof.rotation.y = Math.PI / 4;
-      roof.castShadow = true;
+      jar.position.set(-1.1 + ji * 0.35, 1.32, -0.35);
+      warungGrp.add(jar);
+    });
 
-      // Payung & meja kopi outdoor
-      const table = new THREE.Mesh(
-        new THREE.CylinderGeometry(0.65, 0.65, 0.1, 16),
-        new THREE.MeshStandardMaterial({ color: 0xffffff })
+    // Mesin kopi di atas meja bar
+    const coffeeMachine = new THREE.Mesh(
+      new THREE.BoxGeometry(0.65, 0.5, 0.45),
+      new THREE.MeshStandardMaterial({ color: 0x334155, metalness: 0.5 })
+    );
+    coffeeMachine.position.set(0.85, 1.4, -0.35);
+
+    // Atap seng bergelombang + kanopi belang merah-putih
+    const roof = new THREE.Mesh(
+      new THREE.BoxGeometry(4.7, 0.2, 3.8),
+      new THREE.MeshStandardMaterial({ map: Textures.roofTiles('#b45309', '#78350f') })
+    );
+    roof.position.set(0, 2.42, -0.1);
+    roof.rotation.x = 0.08;
+    roof.castShadow = true;
+
+    const awning = createStripedAwning(4.3, 1.15, 0xdc2626, 0xfafaf9);
+    awning.position.set(0, 1.98, 1.85);
+
+    // Meja payung nongkrong di depan warung
+    const patioTable = createParasolTable(0xf59e0b);
+    patioTable.position.set(1.2, 0.2, 1.25);
+
+    warungGrp.add(deck, wallBack, wallLeft, counter, displayGlass, coffeeMachine, roof, awning, patioTable);
+    registerClickable(warungGrp, { type: 'sheet', tab: 'finance' });
+    worldAnchors.push({ type: 'landmark', text: '☕ WARUNG KOPI (+Rp 45rb/hr)', pos: new THREE.Vector3(wx, 3.3, wz) });
+  } else {
+    const plot = new THREE.Mesh(
+      new THREE.BoxGeometry(4.2, 0.16, 3.6),
+      new THREE.MeshStandardMaterial({ color: 0xa8a29e, roughness: 0.85 })
+    );
+    plot.position.y = 0.08;
+    warungGrp.add(plot);
+    registerClickable(warungGrp, { type: 'sheet', tab: 'expand' });
+    worldAnchors.push({ type: 'landmark', text: '🔒 Lahan Warung Kopi', pos: new THREE.Vector3(wx, 1.2, wz) });
+  }
+  dynamicLayer.add(warungGrp);
+
+  // ---------------- B. RESTO & PET BISTRO (Kanan Depan: x = 14.8, z = 6.2) ----------------
+  const rx = 14.8, rz = 6.2;
+  const restoGrp = new THREE.Group();
+  restoGrp.position.set(rx, 0, rz);
+
+  if (bState.resto) {
+    // Pondasi batu & teras kayu luas
+    const floor = new THREE.Mesh(
+      new THREE.BoxGeometry(5.6, 0.26, 4.8),
+      new THREE.MeshStandardMaterial({ color: 0x78350f, roughness: 0.7 })
+    );
+    floor.position.y = 0.13;
+    floor.receiveShadow = true;
+
+    // Gedung utama resto
+    const body = new THREE.Mesh(
+      new THREE.BoxGeometry(4.6, 2.5, 3.4),
+      new THREE.MeshStandardMaterial({ map: Textures.woodWall('#fff7ed', '#fed7aa'), roughness: 0.55 })
+    );
+    body.position.set(0, 1.5, -0.5);
+    body.castShadow = true;
+
+    // Jendela kaca besar depan resto dengan lampu hangat
+    const bigWin = new THREE.Mesh(
+      new THREE.BoxGeometry(3.4, 1.25, 0.18),
+      new THREE.MeshStandardMaterial({ color: 0xfef08a, emissive: 0xf59e0b, emissiveIntensity: 0.45 })
+    );
+    bigWin.position.set(0, 1.55, 1.2);
+    glowingWindows.push(bigWin);
+
+    // Pintu kayu resto
+    const door = new THREE.Mesh(
+      new THREE.BoxGeometry(0.85, 1.65, 0.2),
+      new THREE.MeshStandardMaterial({ color: 0x7c2d12 })
+    );
+    door.position.set(-1.5, 1.1, 1.22);
+
+    // Atap genteng terakota bergaya bistro
+    const roof = new THREE.Mesh(
+      new THREE.ConeGeometry(4.2, 1.6, 4),
+      new THREE.MeshStandardMaterial({ map: Textures.roofTiles('#dc2626', '#991b1b') })
+    );
+    roof.position.set(0, 3.5, -0.5);
+    roof.rotation.y = Math.PI / 4;
+    roof.castShadow = true;
+
+    // Kanopi hijau zaitun di atas jendela
+    const awning = createStripedAwning(4.2, 1.1, 0x15803d, 0xfef3c7);
+    awning.position.set(0, 2.25, 1.65);
+
+    // Papan menu berdiri (A-board) di depan pintu
+    const menuBoard = new THREE.Mesh(
+      new THREE.BoxGeometry(0.55, 0.85, 0.12),
+      new THREE.MeshStandardMaterial({ color: 0x1e293b })
+    );
+    menuBoard.position.set(-2.1, 0.65, 1.85);
+    menuBoard.rotation.y = 0.35;
+
+    // 2 Meja makan outdoor bistro
+    const t1 = createParasolTable(0xef4444);
+    t1.position.set(0.3, 0.24, 1.75);
+    const t2 = createParasolTable(0x0ea5e9);
+    t2.position.set(2.0, 0.24, 1.75);
+
+    restoGrp.add(floor, body, bigWin, door, roof, awning, menuBoard, t1, t2);
+    registerClickable(restoGrp, { type: 'sheet', tab: 'finance' });
+    worldAnchors.push({ type: 'landmark', text: '🍽️ PET BISTRO & RESTO (+Rp 95rb/hr)', pos: new THREE.Vector3(rx, 4.5, rz) });
+  } else {
+    const plot = new THREE.Mesh(
+      new THREE.BoxGeometry(5.0, 0.16, 4.2),
+      new THREE.MeshStandardMaterial({ color: 0xa8a29e, roughness: 0.85 })
+    );
+    plot.position.y = 0.08;
+    restoGrp.add(plot);
+    registerClickable(restoGrp, { type: 'sheet', tab: 'expand' });
+    worldAnchors.push({ type: 'landmark', text: '🔒 Lahan Pet Bistro & Resto', pos: new THREE.Vector3(rx, 1.2, rz) });
+  }
+  dynamicLayer.add(restoGrp);
+
+  // ---------------- C. BUTIK AKSESORIS & TOKO MAINAN (Tengah Atas: x = 14.8, z = -1.5) ----------------
+  const bx = 14.8, bz = -1.5;
+  const boutiqueGrp = new THREE.Group();
+  boutiqueGrp.position.set(bx, 0, bz);
+
+  if (bState.boutique) {
+    const base = new THREE.Mesh(
+      new THREE.BoxGeometry(4.8, 0.24, 4.2),
+      new THREE.MeshStandardMaterial({ color: 0xe2e8f0 })
+    );
+    base.position.y = 0.12;
+
+    const walls = new THREE.Mesh(
+      new THREE.BoxGeometry(4.4, 2.4, 3.6),
+      new THREE.MeshStandardMaterial({ map: Textures.woodWall('#fce7f3', '#fbcfe8'), roughness: 0.5 })
+    );
+    walls.position.set(0, 1.4, 0);
+    walls.castShadow = true;
+
+    // Etalase display kaca besar di depan
+    const showcase = new THREE.Mesh(
+      new THREE.BoxGeometry(3.2, 1.4, 0.25),
+      new THREE.MeshStandardMaterial({ color: 0xe0f2fe, transparent: true, opacity: 0.45 })
+    );
+    showcase.position.set(0, 1.3, 1.82);
+
+    // Manekin / bola mainan warna-warni di dalam etalase
+    [0xf43f5e, 0x3b82f6, 0xfacc15].forEach((tc, ti) => {
+      const toy = new THREE.Mesh(
+        new THREE.DodecahedronGeometry(0.28, 1),
+        new THREE.MeshStandardMaterial({ color: tc })
       );
-      table.position.set(cx - 1.4, 0.75, cz + 2.8);
-      const umbrella = new THREE.Mesh(
-        new THREE.ConeGeometry(1.1, 0.55, 12),
-        new THREE.MeshStandardMaterial({ color: 0xf43f5e })
+      toy.position.set(-0.9 + ti * 0.9, 1.0, 1.75);
+      boutiqueGrp.add(toy);
+    });
+
+    // Atap pelana ungu-pink + papan tulang raksasa di atap
+    const roof = new THREE.Mesh(
+      new THREE.CylinderGeometry(2.5, 2.5, 4.7, 3),
+      new THREE.MeshStandardMaterial({ map: Textures.roofTiles('#db2777', '#9d174d') })
+    );
+    roof.rotation.z = Math.PI / 2;
+    roof.position.set(0, 3.3, 0);
+    roof.castShadow = true;
+
+    const signBone = new THREE.Mesh(
+      new THREE.BoxGeometry(1.8, 0.45, 0.22),
+      new THREE.MeshStandardMaterial({ color: 0xfef08a, emissive: 0xf59e0b, emissiveIntensity: 0.3 })
+    );
+    signBone.position.set(0, 4.35, 0.5);
+
+    const awning = createStripedAwning(4.2, 1.0, 0xec4899, 0xffffff);
+    awning.position.set(0, 2.2, 2.15);
+
+    boutiqueGrp.add(base, walls, showcase, roof, signBone, awning);
+    registerClickable(boutiqueGrp, { type: 'sheet', tab: 'supplies' });
+    worldAnchors.push({ type: 'landmark', text: '🏪 PET BOUTIQUE (+Rp 75rb/hr)', pos: new THREE.Vector3(bx, 4.9, bz) });
+  } else {
+    const plot = new THREE.Mesh(
+      new THREE.BoxGeometry(4.4, 0.16, 3.8),
+      new THREE.MeshStandardMaterial({ color: 0xa8a29e })
+    );
+    plot.position.y = 0.08;
+    boutiqueGrp.add(plot);
+    registerClickable(boutiqueGrp, { type: 'sheet', tab: 'expand' });
+    worldAnchors.push({ type: 'landmark', text: '🔒 Lahan Pet Boutique', pos: new THREE.Vector3(bx, 1.2, bz) });
+  }
+  dynamicLayer.add(boutiqueGrp);
+
+  // ---------------- D. GEDUNG KLINIK SPESIALIS 2 LANTAI (Kanan Belakang: x = 14.8, z = -8.5) ----------------
+  const hx = 14.8, hz = -8.5;
+  const hospGrp = new THREE.Group();
+  hospGrp.position.set(hx, 0, hz);
+
+  if (bState.hospital) {
+    const base = new THREE.Mesh(
+      new THREE.BoxGeometry(5.4, 0.26, 4.6),
+      new THREE.MeshStandardMaterial({ color: 0xcbd5e1 })
+    );
+    base.position.y = 0.13;
+
+    // Lantai 1 & Lantai 2 gedung medis putih-biru
+    const floor1 = new THREE.Mesh(
+      new THREE.BoxGeometry(4.8, 2.1, 4.0),
+      new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.35 })
+    );
+    floor1.position.set(0, 1.3, 0);
+    floor1.castShadow = true;
+
+    const band = new THREE.Mesh(
+      new THREE.BoxGeometry(4.95, 0.28, 4.15),
+      new THREE.MeshStandardMaterial({ color: 0x0284c7 })
+    );
+    band.position.set(0, 2.45, 0);
+
+    const floor2 = new THREE.Mesh(
+      new THREE.BoxGeometry(4.6, 1.9, 3.8),
+      new THREE.MeshStandardMaterial({ color: 0xf8fafc, roughness: 0.35 })
+    );
+    floor2.position.set(0, 3.5, 0);
+    floor2.castShadow = true;
+
+    // Jendela kaca lantai 1 & 2
+    [1.35, 3.5].forEach(wy => {
+      const wPane = new THREE.Mesh(
+        new THREE.BoxGeometry(3.4, 0.85, 4.12),
+        new THREE.MeshStandardMaterial({ color: 0xbae6fd, emissive: 0x38bdf8, emissiveIntensity: 0.25 })
       );
-      umbrella.position.set(cx - 1.4, 1.85, cz + 2.8);
+      wPane.position.set(0, wy, 0);
+      hospGrp.add(wPane);
+    });
 
-      cafeGrp.add(roof, table, umbrella);
-      if (typeof registerClickable === 'function') {
-        registerClickable(cafeGrp, {
-          type: 'custom',
-          fn: () => {
-            if (d.cafePendingIncome > 0) {
-              claimCafeIncome();
-            } else {
-              openSheet('staff_cafe');
-            }
-          }
-        });
-      }
-      const cashInfo = d.cafePendingIncome > 0 ? ` • 💵 Rp ${d.cafePendingIncome.toLocaleString('id-ID')}` : '';
-      worldAnchors.push({
-        type: 'landmark',
-        text: `☕ CAT CAFÉ Lv.${d.cafeLevel}${cashInfo}`,
-        pos: new THREE.Vector3(cx, 4.2, cz)
-      });
-    } else {
-      if (typeof registerClickable === 'function') {
-        registerClickable(cafeGrp, { type: 'sheet', tab: 'expand' });
-      }
-      worldAnchors.push({
-        type: 'landmark',
-        text: '🔒 Lahan VIP Cat Café',
-        pos: new THREE.Vector3(cx, 1.2, cz)
-      });
-    }
+    // Atap datar + menara logo palang merah menyala
+    const roof = new THREE.Mesh(
+      new THREE.BoxGeometry(5.0, 0.24, 4.2),
+      new THREE.MeshStandardMaterial({ color: 0x0f172a })
+    );
+    roof.position.set(0, 4.55, 0);
 
-    dynamicLayer.add(cafeGrp);
-  });
+    const crossH = new THREE.Mesh(
+      new THREE.BoxGeometry(1.5, 0.45, 0.35),
+      new THREE.MeshStandardMaterial({ color: 0xef4444, emissive: 0xdc2626, emissiveIntensity: 0.5 })
+    );
+    crossH.position.set(0, 5.4, 1.2);
+    const crossV = new THREE.Mesh(
+      new THREE.BoxGeometry(0.45, 1.5, 0.35),
+      new THREE.MeshStandardMaterial({ color: 0xef4444, emissive: 0xdc2626, emissiveIntensity: 0.5 })
+    );
+    crossV.position.set(0, 5.4, 1.2);
 
-  // Simulasi Staf Otomatis (Ambang 40%) & VIP Guest
-  let staffActionTick = 0;
-  GameHooks.register('onTick', ({ RESORT, cabins }) => {
-    const d = ensureAddonState();
-    injectAddonDockButton();
-    staffActionTick++;
+    // Kanopi UGD dengan 2 pilar depan
+    const canopy = new THREE.Mesh(
+      new THREE.BoxGeometry(2.4, 0.18, 1.3),
+      new THREE.MeshStandardMaterial({ color: 0x0284c7 })
+    );
+    canopy.position.set(0, 2.0, 2.5);
+    [-0.95, 0.95].forEach(px => {
+      const col = new THREE.Mesh(
+        new THREE.CylinderGeometry(0.1, 0.1, 1.9, 10),
+        new THREE.MeshStandardMaterial({ color: 0xe2e8f0 })
+      );
+      col.position.set(px, 1.05, 3.0);
+      hospGrp.add(col);
+    });
 
-    const occupied = getAllOccupiedPets();
+    hospGrp.add(base, floor1, band, floor2, roof, crossH, crossV, canopy);
+    registerClickable(hospGrp, { type: 'sheet', tab: 'supplies' });
+    worldAnchors.push({ type: 'landmark', text: '🏥 KLINIK SPESIALIS (+Rp 120rb/hr)', pos: new THREE.Vector3(hx, 6.2, hz) });
+  } else {
+    const plot = new THREE.Mesh(
+      new THREE.BoxGeometry(4.8, 0.16, 4.2),
+      new THREE.MeshStandardMaterial({ color: 0xa8a29e })
+    );
+    plot.position.y = 0.08;
+    hospGrp.add(plot);
+    registerClickable(hospGrp, { type: 'sheet', tab: 'expand' });
+    worldAnchors.push({ type: 'landmark', text: '🔒 Lahan Klinik Spesialis', pos: new THREE.Vector3(hx, 1.2, hz) });
+  }
+  dynamicLayer.add(hospGrp);
+});
 
-    // Update progres Misi Harian
-    if (d.dailyQuest && !d.dailyQuest.claimed) {
-      if (d.dailyQuest.id === 'care_pets') {
-        const healthyCount = occupied.filter(x => !x.pet.sick && x.pet.hunger > 40 && x.pet.clean > 40).length;
-        d.dailyQuest.progress = Math.max(d.dailyQuest.progress, healthyCount);
-      }
-    }
+// 5. TAMBAHKAN TOMBOL UPGRADE LANTAI 4-5 & BANGUNAN TEMATIK DI MENU BANGUN
+GameHooks.register('onOpenSheet', ({ tab, body }) => {
+  if (tab !== 'expand') return;
+  const bState = getThemeState();
 
-    // 1. Rina (Resepsionis): Check-in otomatis kalau antrean mulai tidak sabar (< 65%)
-    if (d.staff.rina && d.staff.rina.hired && staffActionTick % 3 === 0) {
-      const impatientGuest = guestQueue.find(g => g.patience < 65);
-      const emptySlot = findFirstEmptySlot();
-      if (impatientGuest && emptySlot) {
-        const idx = guestQueue.findIndex(g => g.id === impatientGuest.id);
-        if (idx !== -1) {
-          const g = guestQueue.splice(idx, 1)[0];
-          releaseCarFromQueue(g);
-          emptySlot.cab.slots[emptySlot.slotIdx] = {
-            name: g.name, breed: g.breed, icon: g.icon, color: g.color,
-            rate: g.rate, days: g.days, hunger: 92, clean: 95,
-            sick: g.sick, needsGroom: g.needsGroom
-          };
-          if (d.dailyQuest && d.dailyQuest.id === 'serve_guests') d.dailyQuest.progress++;
-          gainExp(20);
-          rebuildResortVisuals();
-          buildPinsUI();
-          toast(`👩‍💼 Rina (Resepsionis) check-in ${g.name} ke ${emptySlot.cab.id}!`);
-        }
-      }
-    }
-
-    // 2. Budi (Keeper): HANYA beri makan / bersihkan saat <= 40% (CARE_THRESHOLD)
-    if (d.staff.budi && d.staff.budi.hired && staffActionTick % 2 === 0) {
-      const hungryTarget = occupied.find(x => x.pet.hunger <= CARE_THRESHOLD);
-      if (hungryTarget && RESORT.foodStock > 0) {
-        RESORT.foodStock--;
-        hungryTarget.pet.hunger = 100;
-        toast(`🧑‍🌾 Budi (Keeper) memberi makan ${hungryTarget.pet.name} di ${hungryTarget.cab.id} (≤40%).`);
-      } else {
-        const dirtyTarget = occupied.find(x => x.pet.clean <= CARE_THRESHOLD);
-        if (dirtyTarget) {
-          dirtyTarget.pet.clean = 100;
-          toast(`🧹 Budi (Keeper) membersihkan kandang ${dirtyTarget.pet.name} di ${dirtyTarget.cab.id} (≤40%).`);
-        }
-      }
-    }
-
-    // 3. Dr. Siska (Dokter Hewan): Obati pasien sakit jika Klinik Vet aktif
-    if (d.staff.siska && d.staff.siska.hired && RESORT.hasVetClinic && staffActionTick % 3 === 0) {
-      const sickTarget = occupied.find(x => x.pet.sick);
-      if (sickTarget && RESORT.medStock > 0) {
-        RESORT.medStock--;
-        sickTarget.pet.sick = false;
-        adjustReputation(0.1);
-        gainExp(25);
-        rebuildResortVisuals();
-        buildPinsUI();
-        toast(`👩‍⚕️ Dr. Siska mengobati ${sickTarget.pet.name} di ${sickTarget.cab.id} hingga sembuh!`);
-      }
-    }
-
-    // 4. Peluang Tamu VIP Sultan datang membawa tarif 2x lipat
-    if (staffActionTick % 22 === 0 && isResortOpenHours() && guestQueue.length < 7 && Math.random() < 0.45) {
-      const vipNames = ['Princess Lulu', 'Lord Oyen', 'Baron Mochi', 'Duchess Bella'];
-      const vName = vipNames[Math.floor(Math.random() * vipNames.length)];
-      guestQueue.push({
-        id: 'vip_' + Math.random().toString(36).slice(2, 7),
-        name: `👑 ${vName}`,
-        breed: 'VIP Sultan',
-        icon: '👑',
-        color: 0xfacc15,
-        carColor: 0xf59e0b,
-        carX: -28,
-        rate: 420000,
-        days: 3,
-        sick: false,
-        needsGroom: true,
-        patience: 100
-      });
-      d.vipCount++;
-      Sound.horn();
-      rebuildResortVisuals();
-      buildPinsUI();
-      toast(`👑 TAMU VIP SULTAN tiba! ${vName} menawarkan tarif Rp 420.000/hari!`);
-    }
-  });
-
-  // Pergantian hari: pendapatan pasif Cat Cafe, Gaji Bulanan Staf, & Reset Misi Harian
-  GameHooks.register('onDayPass', ({ RESORT }) => {
-    const d = ensureAddonState();
-
-    // Pendapatan pasif VIP Cat Cafe & Photobooth masuk ke kas mengendap Cafe
-    if (d.cafeLevel > 0) {
-      const cafeDaily = d.cafeLevel * 135000;
-      d.cafePendingIncome += cafeDaily;
-      rebuildResortVisuals();
-      buildPinsUI();
-      toast(`☕ Kas VIP Cat Café bertambah +Rp ${cafeDaily.toLocaleString('id-ID')} (klik Café untuk klaim).`);
-    }
-
-    // Gaji staf setiap kelipatan 30 hari
-    if (RESORT.day % 30 === 0) {
-      let payroll = 0;
-      if (d.staff.rina.hired) payroll += d.staff.rina.salary;
-      if (d.staff.budi.hired) payroll += d.staff.budi.salary;
-      if (d.staff.siska.hired) payroll += d.staff.siska.salary;
-      if (payroll > 0 && RESORT.money >= payroll) {
-        RESORT.money -= payroll;
-        RESORT.totalSpent += payroll;
-        toast(`💼 Gaji bulanan staf dibayarkan: -Rp ${payroll.toLocaleString('id-ID')}`);
-      }
-    }
-
-    // Reset misi harian baru
-    d.dailyQuest = generateDailyQuest(RESORT.day);
-  });
-
-  // Tambah opsi Cat Cafe di menu Bangun & Staf/Cafe di menu khusus
-  GameHooks.register('onOpenSheet', ({ tab, title, body }) => {
-    const d = ensureAddonState();
-
-    if (tab === 'expand') {
-      const cafeCost = d.cafeLevel === 0 ? 650000 : d.cafeLevel * 450000;
-      const maxCafe = d.cafeLevel >= 5;
-      body.innerHTML += `
-        <div class="item-row" style="border-color:#ec4899; background:#fdf2f8;">
-          <div>
-            <strong>☕ ${d.cafeLevel === 0 ? 'Bangun VIP Cat Café & Photobooth' : `Upgrade Cat Café (Lv.${d.cafeLevel} → Lv.${d.cafeLevel + 1})`}</strong><br/>
-            <small>Menghasilkan pendapatan pasif Rp ${(d.cafeLevel + 1) * 135000}/hari di lahan kanan resort.</small>
-          </div>
-          <button class="btn-resort" style="background:#db2777;" ${maxCafe ? 'disabled' : ''} onclick="window.upgradeCatCafe()">
-            ${maxCafe ? 'Max Lv.5' : 'Rp ' + cafeCost.toLocaleString('id-ID')}
-          </button>
+  // Perbarui tombol rumah yang sudah Lt.3 agar bisa lanjut ke Lt.4 & Lt.5
+  const floorSection = cabins.slice(0, RESORT.cabinsUnlocked).map(c => {
+    const fl = c.floors || 1;
+    if (fl < 3) return ''; // Lt.1 & Lt.2 sudah ditangani core.js
+    const isMax = fl >= EXTENDED_MAX_FLOORS;
+    const cost = getFloorUpgradeCost(c);
+    return `
+      <div class="item-row" style="background:#fef3c7; border-color:#d97706;">
+        <div>
+          <strong>🏢 Ekspansi Tingkat Tinggi ${c.id} (${c.title}) — Lantai ${fl}/${EXTENDED_MAX_FLOORS}</strong><br/>
+          <small>${isMax ? 'Sudah maksimal 5 lantai (20 kandang, bonus +60%).' : `Tambah Lantai ${fl + 1}: kapasitas jadi ${(fl + 1) * 4} kandang & bonus tarif +${fl * 15}%.`}</small>
         </div>
-      `;
-    }
+        <button class="btn-resort" ${isMax ? 'disabled' : ''} onclick="upgradeCabinFloor('${c.id}', 'expand')">
+          ${isMax ? 'Max Lt.5' : 'Rp ' + cost.toLocaleString('id-ID')}
+        </button>
+      </div>
+    `;
+  }).join('');
 
-    if (tab === 'quests' && d.dailyQuest) {
-      const q = d.dailyQuest;
-      const done = q.progress >= q.target;
-      body.innerHTML += `
-        <div class="item-row" style="border-color:#0d9488; background:#f0fdfa;">
-          <div>
-            <strong>📅 Misi Harian (Hari #${q.day}): ${q.title}</strong><br/>
-            <small>Progres: ${Math.min(q.progress, q.target)}/${q.target} • Hadiah: Rp ${q.reward.toLocaleString('id-ID')}</small>
-          </div>
-          <button class="btn-resort btn-sage" ${(!done || q.claimed) ? 'disabled' : ''} onclick="window.claimDailyQuestAddon()">
-            ${q.claimed ? 'Diklaim' : 'Klaim'}
-          </button>
-        </div>
-      `;
-    }
+  const themedBuildingsHTML = `
+    ${floorSection}
+    <div class="item-row" style="background:#fff7ed; border-color:#ea580c;">
+      <div>
+        <strong>☕ Bangun Warung Kopi & Cemilan</strong><br/>
+        <small>Warung kayu beratap seng + etalase toples & meja payung. Pasif +Rp 45.000/hari.</small>
+      </div>
+      <button class="btn-resort btn-coral" ${bState.warung ? 'disabled' : ''} onclick="buyThemedBuilding('warung', 280000)">
+        ${bState.warung ? 'Terbangun' : 'Rp 280.000'}
+      </button>
+    </div>
+    <div class="item-row" style="background:#fef2f2; border-color:#dc2626;">
+      <div>
+        <strong>🍽️ Bangun Pet Bistro & Resto</strong><br/>
+        <small>Resto beratap terakota, jendela hangat, papan menu & meja bistro. Pasif +Rp 95.000/hari.</small>
+      </div>
+      <button class="btn-resort btn-coral" ${bState.resto ? 'disabled' : ''} onclick="buyThemedBuilding('resto', 550000)">
+        ${bState.resto ? 'Terbangun' : 'Rp 550.000'}
+      </button>
+    </div>
+    <div class="item-row" style="background:#fdf2f8; border-color:#db2777;">
+      <div>
+        <strong>🏪 Bangun Pet Boutique & Toko Mainan</strong><br/>
+        <small>Toko etalase kaca dengan rak mainan & kanopi pink. Pasif +Rp 75.000/hari.</small>
+      </div>
+      <button class="btn-resort btn-sage" ${bState.boutique ? 'disabled' : ''} onclick="buyThemedBuilding('boutique', 450000)">
+        ${bState.boutique ? 'Terbangun' : 'Rp 450.000'}
+      </button>
+    </div>
+    <div class="item-row" style="background:#f0f9ff; border-color:#0284c7;">
+      <div>
+        <strong>🏥 Bangun Gedung Klinik Spesialis 2 Lantai</strong><br/>
+        <small>Gedung medis berpilar dengan UGD & palang merah menyala. Pasif +Rp 120.000/hari.</small>
+      </div>
+      <button class="btn-resort btn-sage" ${bState.hospital ? 'disabled' : ''} onclick="buyThemedBuilding('hospital', 850000)">
+        ${bState.hospital ? 'Terbangun' : 'Rp 850.000'}
+      </button>
+    </div>
+  `;
 
-    if (tab === 'staff_cafe') {
-      title.innerText = '🧑‍⚕️ Manajemen Staf & VIP Cat Café';
-      body.innerHTML = `
-        <div class="item-row" style="background:#fdf2f8; border-color:#ec4899;">
-          <div>
-            <strong>☕ VIP Cat Café & Photobooth (${d.cafeLevel > 0 ? `Lv.${d.cafeLevel}` : 'Belum Dibangun'})</strong><br/>
-            <small>Kas Mengendap Café: <strong>Rp ${d.cafePendingIncome.toLocaleString('id-ID')}</strong></small>
-          </div>
-          <div style="display:flex; gap:6px;">
-            ${d.cafePendingIncome > 0 ? `<button class="btn-resort btn-sage" onclick="window.claimCafeIncome(); openSheet('staff_cafe');">Klaim Kas</button>` : ''}
-            <button class="btn-resort" style="background:#db2777;" onclick="openSheet('expand')">Kelola</button>
-          </div>
-        </div>
-        <div class="item-row">
-          <div>
-            <strong>👩‍💼 Rina — Resepsionis Otomatis</strong><br/>
-            <small>Check-in tamu antrean secara otomatis • Gaji Rp 120.000/bln</small>
-          </div>
-          <button class="btn-resort ${d.staff.rina.hired ? 'btn-sage' : ''}" onclick="window.toggleStaffAddon('rina')">
-            ${d.staff.rina.hired ? 'Aktif ✓' : 'Rekrut'}
-          </button>
-        </div>
-        <div class="item-row">
-          <div>
-            <strong>🧑‍🌾 Budi — Keeper Perawatan (Ambang ≤40%)</strong><br/>
-            <small>Memberi makan & membersihkan kandang saat ≤40% • Gaji Rp 140.000/bln</small>
-          </div>
-          <button class="btn-resort ${d.staff.budi.hired ? 'btn-sage' : ''}" onclick="window.toggleStaffAddon('budi')">
-            ${d.staff.budi.hired ? 'Aktif ✓' : 'Rekrut'}
-          </button>
-        </div>
-        <div class="item-row">
-          <div>
-            <strong>👩‍⚕️ Dr. Siska — Dokter Klinik Vet</strong><br/>
-            <small>Mengobati anabul sakit otomatis (butuh Klinik Vet) • Gaji Rp 220.000/bln</small>
-          </div>
-          <button class="btn-resort ${d.staff.siska.hired ? 'btn-sage' : ''}" onclick="window.toggleStaffAddon('siska')">
-            ${d.staff.siska.hired ? 'Aktif ✓' : 'Rekrut'}
-          </button>
-        </div>
-      `;
-    }
-  });
+  body.insertAdjacentHTML('beforeend', themedBuildingsHTML);
+});
 
-  window.upgradeCatCafe = function () {
-    const d = ensureAddonState();
-    if (d.cafeLevel >= 5) return;
-    const cost = d.cafeLevel === 0 ? 650000 : d.cafeLevel * 450000;
-    if (RESORT.money < cost) return toast('❌ Saldo tidak cukup untuk membangun/upgrade Cat Café!');
-    RESORT.money -= cost;
-    RESORT.totalSpent += cost;
-    d.cafeLevel++;
-    Sound.build();
-    gainExp(60);
-    rebuildResortVisuals();
-    buildPinsUI();
-    refreshTopBar();
-    saveGame(false);
-    openSheet('expand');
-    toast(`☕ VIP Cat Café naik ke Lv.${d.cafeLevel}!`);
-  };
+window.buyThemedBuilding = function(key, cost) {
+  const bState = getThemeState();
+  if (bState[key]) return;
+  if (RESORT.money < cost) return toast('❌ Saldo tidak cukup!');
 
-  window.claimCafeIncome = function () {
-    const d = ensureAddonState();
-    if (d.cafePendingIncome <= 0) return;
-    const amt = d.cafePendingIncome;
-    d.cafePendingIncome = 0;
-    RESORT.money += amt;
-    RESORT.totalEarned += amt;
-    Sound.chime();
-    rebuildResortVisuals();
-    buildPinsUI();
-    refreshTopBar();
-    saveGame(false);
-    toast(`☕ Kas VIP Cat Café diklaim: +Rp ${amt.toLocaleString('id-ID')}!`);
-  };
+  RESORT.money -= cost;
+  RESORT.totalSpent += cost;
+  bState[key] = true;
+  adjustReputation(0.25);
+  Sound.build();
+  gainExp(70);
+  rebuildResortVisuals();
+  buildPinsUI();
+  refreshTopBar();
+  saveGame(false);
+  openSheet('expand');
+  toast('🎉 Bangunan baru dengan arsitektur lengkap telah berdiri!');
+};
 
-  window.toggleStaffAddon = function (key) {
-    const d = ensureAddonState();
-    if (!d.staff[key]) return;
-    d.staff[key].hired = !d.staff[key].hired;
-    saveGame(false);
-    openSheet('staff_cafe');
-    toast(`🧑‍⚕️ Status staf diperbarui!`);
-  };
+// 6. PENDAPATAN HARIAN DARI WARUNG, RESTO, BUTIK & KLINIK SPESIALIS
+GameHooks.register('onDayPass', () => {
+  const bState = getThemeState();
+  let passive = 0;
+  if (bState.warung) passive += 45000;
+  if (bState.resto) passive += 95000;
+  if (bState.boutique) passive += 75000;
+  if (bState.hospital) passive += 120000;
 
-  window.claimDailyQuestAddon = function () {
-    const d = ensureAddonState();
-    const q = d.dailyQuest;
-    if (!q || q.claimed || q.progress < q.target) return;
-    q.claimed = true;
-    RESORT.money += q.reward;
-    RESORT.totalEarned += q.reward;
-    Sound.chime();
-    gainExp(40);
-    refreshTopBar();
-    saveGame(false);
-    openSheet('quests');
-    toast(`🎯 Hadiah Misi Harian +Rp ${q.reward.toLocaleString('id-ID')} diterima!`);
-  };
-
-  setTimeout(injectAddonDockButton, 300);
-})();
+  if (passive > 0) {
+    RESORT.money += passive;
+    RESORT.totalEarned += passive;
+    toast(`🏪 Omzet harian Warung, Resto & Toko masuk: +Rp ${passive.toLocaleString('id-ID')}`);
+  }
+});
