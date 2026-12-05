@@ -1,4 +1,4 @@
-// ================= IBU-AINI.JS v1.1 — LANGSUNG MUNCUL & BISA DIKLIK =================
+// ================= IBU-AINI.JS v1.2 — TERPISAH & AMAN UNTUK SAVE-AN =================
 
 (function() {
   function createIbuAiniMesh() {
@@ -19,6 +19,7 @@
     const shoeMat = new THREE.MeshStandardMaterial({ color: 0x0f172a, roughness: 0.3 });
     const goldMat = new THREE.MeshStandardMaterial({ color: 0xfacc15, metalness: 0.65, roughness: 0.25 });
 
+    // Celana panjang & sepatu
     [-0.085, 0.085].forEach(lx => {
       const shoe = new THREE.Mesh(new THREE.BoxGeometry(0.09, 0.07, 0.18), shoeMat);
       shoe.position.set(lx, 0.035, 0.03);
@@ -30,11 +31,13 @@
     const waist = new THREE.Mesh(new THREE.CylinderGeometry(0.155, 0.16, 0.18, 14), pantsMat);
     waist.position.y = 0.85;
 
+    // Kemeja pink pekat + plaket kancing
     const torso = new THREE.Mesh(new THREE.CylinderGeometry(0.17, 0.155, 0.52, 14), shirtMat);
     torso.position.y = 1.16;
     const placket = new THREE.Mesh(new THREE.BoxGeometry(0.035, 0.44, 0.02), new THREE.MeshStandardMaterial({ color: 0xfce7f3 }));
     placket.position.set(0, 1.14, 0.158);
 
+    // Tangan kiri berkacak pinggang galak, tangan kanan bawa tas emas
     const armL = new THREE.Mesh(new THREE.CylinderGeometry(0.048, 0.042, 0.46, 10), shirtMat);
     armL.position.set(-0.23, 1.14, 0.02);
     armL.rotation.z = 0.45;
@@ -44,6 +47,7 @@
     const handBag = new THREE.Mesh(new THREE.BoxGeometry(0.12, 0.22, 0.26), goldMat);
     handBag.position.set(0.29, 0.82, 0.06);
 
+    // Kepala + kerudung menutup kepala, leher & dada
     const head = new THREE.Mesh(new THREE.SphereGeometry(0.175, 16, 16), skinMat);
     head.position.set(0, 1.56, 0.015);
     const hijabHood = new THREE.Mesh(new THREE.SphereGeometry(0.205, 18, 16, 0, Math.PI * 2, 0, Math.PI * 0.82), hijabMat);
@@ -57,6 +61,7 @@
     const brooch = new THREE.Mesh(new THREE.SphereGeometry(0.025, 8, 8), goldMat);
     brooch.position.set(0, 1.33, 0.185);
 
+    // Mata tajam & alis menukik galak
     const eyeMat = new THREE.MeshBasicMaterial({ color: 0x0f172a });
     const eyeL = new THREE.Mesh(new THREE.SphereGeometry(0.023, 8, 8), eyeMat);
     eyeL.position.set(-0.062, 1.575, 0.175);
@@ -173,6 +178,7 @@
     }
   });
 
+  // Render ulang langsung kalau game sudah keburu boot duluan
   if (typeof rebuildResortVisuals === 'function' && typeof scene !== 'undefined') {
     rebuildResortVisuals();
     if (typeof buildPinsUI === 'function') buildPinsUI();
