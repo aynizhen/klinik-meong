@@ -1,4 +1,4 @@
-// ================= IBU-AINI.JS v1.2 — TERPISAH & AMAN UNTUK SAVE-AN =================
+// ================= IBU-AINI.JS v1.3 — POSISI AMAN DI DEPAN LOBBY & TROTOAR RAPI =================
 
 (function() {
   function createIbuAiniMesh() {
@@ -84,6 +84,15 @@
     return grp;
   }
 
+  // Geser pejalan kaki ke tengah trotoar (z = 11.25 - 11.45) agar tidak masuk ke aspal jalan raya
+  function keepPedestriansOnSidewalk() {
+    if (!Array.isArray(pedestrians)) return;
+    pedestrians.forEach((p, idx) => {
+      if (!p || !p.mesh) return;
+      p.mesh.position.z = 11.2 + (idx % 3) * 0.15;
+    });
+  }
+
   window.talkToIbuAini = function() {
     if (typeof Sound !== 'undefined' && Sound.warn) Sound.warn();
     const totalPending = cabins.reduce((s, c) => s + (c.pendingIncome || 0), 0);
@@ -124,8 +133,12 @@
   };
 
   GameHooks.register('onBuildWorld', ({ dynamicLayer, worldAnchors, registerClickable }) => {
+    keepPedestriansOnSidewalk();
+
+    // Posisi Ibu Aini di depan teras Lobby (x = 2.8, z = 9.4) — aman, tidak ke jalan raya!
+    const ax = 2.8, az = 9.4;
     const ainiMesh = createIbuAiniMesh();
-    ainiMesh.position.set(1.8, 0, 13.8);
+    ainiMesh.position.set(ax, 0.05, az);
     ainiMesh.rotation.y = -0.35;
 
     const hitBox = new THREE.Mesh(
@@ -137,11 +150,13 @@
 
     registerClickable(ainiMesh, { type: 'custom', fn: () => talkToIbuAini() });
     dynamicLayer.add(ainiMesh);
-    worldAnchors.push({ type: 'landmark', text: '🧕 IBU AINI (Klik buat denger omelan)', pos: new THREE.Vector3(1.8, 2.8, 13.8) });
+    worldAnchors.push({ type: 'landmark', text: '🧕 IBU AINI (Klik buat denger omelan)', pos: new THREE.Vector3(ax, 2.85, az) });
   });
 
   let ainiTimer = 3;
   GameHooks.register('onTick', () => {
+    keepPedestriansOnSidewalk();
+
     ainiTimer--;
     if (ainiTimer > 0) return;
     ainiTimer = 4;
@@ -178,7 +193,7 @@
     }
   });
 
-  // Render ulang langsung kalau game sudah keburu boot duluan
+  keepPedestriansOnSidewalk();
   if (typeof rebuildResortVisuals === 'function' && typeof scene !== 'undefined') {
     rebuildResortVisuals();
     if (typeof buildPinsUI === 'function') buildPinsUI();
