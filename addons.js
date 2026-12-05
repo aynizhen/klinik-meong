@@ -1,4 +1,4 @@
-// ================= ADDONS.JS v3.1 — KARYAWAN (IBU AINI DLL) + 5 LANTAI + BANGUNAN TEMATIK =================
+// ================= ADDONS.JS v3.2 — KARAKTER DETAIL IBU AINI (CANTIK TAPI GALAK & BISA NGEBACOT) + 5 LANTAI + BANGUNAN TEMATIK =================
 
 // 1. BUKA BATAS TINGKAT RUMAH DARI 3 LANTAI MENJADI 5 LANTAI
 const EXTENDED_MAX_FLOORS = 5;
@@ -43,14 +43,14 @@ window.upgradeCabinFloor = function(cabinId, reopenTab = 'cabin') {
   }
 };
 
-// 2. DATA KARYAWAN OTOMATIS (TERMASUK IBU AINI) & BANGUNAN TEMATIK
+// 2. DATA KARYAWAN OTOMATIS & BANGUNAN TEMATIK
 function getStaffState() {
   if (!RESORT.addonsData.staff) {
     RESORT.addonsData.staff = {
-      budi: false,   // Keeper: otomatis kasih makan & bersihkan kandang <= 40%
-      siska: false,  // Dokter Vet: otomatis obati hewan sakit
-      siti: false,   // Groomer: otomatis grooming hewan berbulu kusut
-      aini: false    // Ibu Aini (Manager & Kasir): otomatis klaim kas rumah & check-in tamu
+      budi: false,
+      siska: false,
+      siti: false,
+      aini: false
     };
   }
   return RESORT.addonsData.staff;
@@ -68,7 +68,160 @@ function getThemeState() {
   return RESORT.addonsData.buildings;
 }
 
-// 3. HELPER PEMBUAT DETAIL ARSITEKTUR (KANOPI BELANG, MEJA PAYUNG)
+// 3. MODEL 3D DETAIL KHUSUS IBU AINI (IBU-IBU CANTIK TAPI PEMARAH)
+function createIbuAiniDetailedMesh() {
+  const grp = new THREE.Group();
+  grp.add(createSoftShadowBlob(0.42, 0.36));
+
+  const skinMat = new THREE.MeshStandardMaterial({ color: 0xffe4d6, roughness: 0.45 });
+  const blazerMat = new THREE.MeshStandardMaterial({ color: 0xbe123c, roughness: 0.4 }); // Blazer merah marun elegan
+  const skirtMat = new THREE.MeshStandardMaterial({ color: 0x1e293b, roughness: 0.5 });  // Rok span hitam
+  const hairMat = new THREE.MeshStandardMaterial({ color: 0x1c1917, roughness: 0.35 });  // Rambut hitam berkilau
+  const goldMat = new THREE.MeshStandardMaterial({ color: 0xfacc15, metalness: 0.65, roughness: 0.25 });
+
+  // Sepatu hak tinggi & kaki jenjang
+  [-0.08, 0.08].forEach(lx => {
+    const heel = new THREE.Mesh(new THREE.BoxGeometry(0.08, 0.08, 0.16), blazerMat);
+    heel.position.set(lx, 0.04, 0.03);
+    const leg = new THREE.Mesh(new THREE.CylinderGeometry(0.055, 0.045, 0.48, 10), skinMat);
+    leg.position.set(lx, 0.3, 0);
+    grp.add(heel, leg);
+  });
+
+  // Rok span ramping
+  const skirt = new THREE.Mesh(new THREE.CylinderGeometry(0.15, 0.13, 0.44, 14), skirtMat);
+  skirt.position.y = 0.72;
+  skirt.castShadow = true;
+
+  // Blazer merah marun + kerah putih V-neck
+  const torso = new THREE.Mesh(new THREE.CylinderGeometry(0.17, 0.14, 0.48, 14), blazerMat);
+  torso.position.y = 1.15;
+  torso.castShadow = true;
+
+  const collar = new THREE.Mesh(
+    new THREE.ConeGeometry(0.1, 0.22, 6),
+    new THREE.MeshStandardMaterial({ color: 0xffffff })
+  );
+  collar.rotation.x = Math.PI;
+  collar.position.set(0, 1.28, 0.13);
+
+  // Tangan kiri berkacak pinggang (pose galak!), tangan kanan bawa tas emas
+  const armL = new THREE.Mesh(new THREE.CylinderGeometry(0.045, 0.04, 0.44, 8), blazerMat);
+  armL.position.set(-0.23, 1.12, 0.02);
+  armL.rotation.z = 0.45;
+
+  const armR = new THREE.Mesh(new THREE.CylinderGeometry(0.045, 0.04, 0.44, 8), blazerMat);
+  armR.position.set(0.21, 1.12, 0.04);
+  armR.rotation.z = -0.25;
+
+  const handBag = new THREE.Mesh(new THREE.BoxGeometry(0.12, 0.22, 0.26), goldMat);
+  handBag.position.set(0.28, 0.84, 0.06);
+  handBag.castShadow = true;
+
+  // Kepala cantik dengan rambut sanggul & jepit emas
+  const head = new THREE.Mesh(new THREE.SphereGeometry(0.18, 16, 16), skinMat);
+  head.position.y = 1.56;
+  head.castShadow = true;
+
+  const hairCap = new THREE.Mesh(
+    new THREE.SphereGeometry(0.195, 16, 14, 0, Math.PI * 2, 0, Math.PI * 0.65),
+    hairMat
+  );
+  hairCap.position.set(0, 1.59, -0.02);
+
+  // Sanggul besar di belakang kepala
+  const bun = new THREE.Mesh(new THREE.SphereGeometry(0.13, 12, 12), hairMat);
+  bun.position.set(0, 1.66, -0.18);
+  const hairPin = new THREE.Mesh(new THREE.BoxGeometry(0.22, 0.03, 0.03), goldMat);
+  hairPin.position.set(0, 1.68, -0.19);
+  hairPin.rotation.z = 0.3;
+
+  // Anting emas kiri kanan
+  const earRingL = new THREE.Mesh(new THREE.SphereGeometry(0.03, 8, 8), goldMat);
+  earRingL.position.set(-0.18, 1.51, 0.02);
+  const earRingR = earRingL.clone();
+  earRingR.position.x = 0.18;
+
+  // Mata tajam + alis menukik galak + bibir lipstik merah merona
+  const eyeMat = new THREE.MeshBasicMaterial({ color: 0x0f172a });
+  const eyeL = new THREE.Mesh(new THREE.SphereGeometry(0.024, 8, 8), eyeMat);
+  eyeL.position.set(-0.065, 1.58, 0.165);
+  const eyeR = eyeL.clone();
+  eyeR.position.x = 0.065;
+
+  const browL = new THREE.Mesh(new THREE.BoxGeometry(0.065, 0.016, 0.02), hairMat);
+  browL.position.set(-0.068, 1.615, 0.168);
+  browL.rotation.z = -0.28; // Alis menukik marah
+
+  const browR = new THREE.Mesh(new THREE.BoxGeometry(0.065, 0.016, 0.02), hairMat);
+  browR.position.set(0.068, 1.615, 0.168);
+  browR.rotation.z = 0.28;
+
+  const lips = new THREE.Mesh(
+    new THREE.BoxGeometry(0.065, 0.024, 0.025),
+    new THREE.MeshStandardMaterial({ color: 0xe11d48, roughness: 0.2 })
+  );
+  lips.position.set(0, 1.505, 0.172);
+
+  grp.add(
+    skirt, torso, collar, armL, armR, handBag,
+    head, hairCap, bun, hairPin, earRingL, earRingR,
+    eyeL, eyeR, browL, browR, lips
+  );
+  grp.scale.set(1.15, 1.15, 1.15);
+  return grp;
+}
+
+// 4. INTERAKSI BACOTAN GALAK IBU AINI SAAT DIKLIK
+window.talkToIbuAini = function() {
+  Sound.warn();
+
+  const totalPending = cabins.reduce((s, c) => s + (c.pendingIncome || 0), 0);
+  if (totalPending > 0) {
+    claimAllPendingIncome();
+  }
+
+  const lines = [
+    "\"Heh! Ngapain klik-klik saya?! Kerja yang bener, itu kandang dicek jangan sampai bau!\"",
+    "\"Duit di rekening udah ratusan juta, masa stok pakan sama obat dibiarin NOL?! Beli sana di Pet Shop!\"",
+    "\"Saya tuh capek ya ngurusin kasir sama tamu sendirian, kamu jangan cuma keliling kamera doang!\"",
+    "\"Cantik-cantik gini darah tinggi saya naik tiap hari ngeliat kamu telat kasih makan kucing!\"",
+    "\"Awas ya kalau reputasi klinik turun gara-gara kamu males bersihin kandang, saya potong jatah kopi kamu!\"",
+    "\"Duit kas rumah udah saya beresin semua! Lain kali jangan ditumpuk di atap rumah, emangnya celengan ayam?!\"",
+    "\"Lihat tuh bulu anabul pada kusut, panggil Siti suruh grooming atau kerjain sendiri jangan manja!\"",
+    "\"Saya dandan rapi pakai blazer marun gini bukan buat ngeliatin kamu bengong ya, cepet layani tamu!\""
+  ];
+
+  // Pilih bacotan kontekstual kalau stok habis
+  let chosenLine = lines[Math.floor(Math.random() * lines.length)];
+  if (RESORT.foodStock === 0 || RESORT.medStock === 0) {
+    chosenLine = "\"WOI! Liat pojok kanan atas tuh! Pakan sama obat udah 0 masih aja santai-santai, buruan belanja ke Pet Shop!\"";
+  }
+
+  document.getElementById('sheet-title').innerText = '👠 Ibu Aini — Kepala Kasir & Manager Galak';
+  document.getElementById('sheet-body').innerHTML = `
+    <div class="item-row" style="background:#fff1f2; border:2px solid #e11d48; flex-direction:column; align-items:flex-start; gap:10px;">
+      <div style="display:flex; align-items:center; gap:10px;">
+        <span style="font-size:32px;">👩‍💼💄</span>
+        <div>
+          <strong style="color:#be123c; font-size:15px;">Ibu Aini (Mode Ngomel Aktif)</strong><br/>
+          <small style="color:#881337;">Status: Cantik, Galak, & Anti-Korupsi Kas Rumah</small>
+        </div>
+      </div>
+      <div style="background:#ffffff; border-left:4px solid #e11d48; padding:12px; border-radius:8px; font-size:13.5px; font-weight:700; color:#1e293b; width:100%;">
+        ${chosenLine}
+      </div>
+      <div style="display:flex; gap:8px; width:100%;">
+        <button class="btn-resort btn-coral" style="flex:1;" onclick="talkToIbuAini()">🗣️ Pancing Omelan Lagi</button>
+        <button class="btn-resort btn-sage" style="flex:1;" onclick="closeSheet()">Ampun Bu, Siap Kerja!</button>
+      </div>
+    </div>
+  `;
+  document.getElementById('sheet-overlay').style.display = 'flex';
+  toast(`👠 Ibu Aini: ${chosenLine}`);
+};
+
+// 5. HELPER PEMBUAT DETAIL ARSITEKTUR BANGUNAN
 function createStripedAwning(width, depth, colorA, colorB) {
   const grp = new THREE.Group();
   const stripes = 6;
@@ -131,18 +284,30 @@ function createParasolTable(umbrellaColor) {
   return grp;
 }
 
-// 4. RENDER BANGUNAN TEMATIK & KARAKTER KARYAWAN DI PETA 3D
+// 6. RENDER BANGUNAN TEMATIK & KARAKTER IBU AINI DI PETA 3D
 GameHooks.register('onBuildWorld', ({ dynamicLayer, worldAnchors, registerClickable }) => {
   const bState = getThemeState();
   const sState = getStaffState();
 
-  // Tampilkan karakter karyawan yang sudah direkrut di area resort
+  // Tampilkan Ibu Aini dengan model detail + hitbox klik besar + pin nama di atas kepala
   if (sState.aini) {
-    const ainiMesh = createPersonMesh(0x7c3aed, 0x1e293b, false);
-    ainiMesh.position.set(2.8, 0, 8.6);
-    ainiMesh.rotation.y = 0.4;
+    const ainiMesh = createIbuAiniDetailedMesh();
+    ainiMesh.position.set(2.6, 0, 9.4);
+    ainiMesh.rotation.y = 0.35;
+
+    // Hitbox silinder transparan supaya mudah diklik dari HP maupun laptop
+    const hitBox = new THREE.Mesh(
+      new THREE.CylinderGeometry(0.65, 0.65, 2.3, 10),
+      new THREE.MeshBasicMaterial({ transparent: true, opacity: 0, depthWrite: false })
+    );
+    hitBox.position.y = 1.15;
+    ainiMesh.add(hitBox);
+
+    registerClickable(ainiMesh, { type: 'custom', fn: () => talkToIbuAini() });
     dynamicLayer.add(ainiMesh);
+    worldAnchors.push({ type: 'landmark', text: '👠 IBU AINI (Klik buat denger omelan)', pos: new THREE.Vector3(2.6, 2.55, 9.4) });
   }
+
   if (sState.budi) {
     const budiMesh = createPersonMesh(0x16a34a, 0x334155, false);
     budiMesh.position.set(-4.5, 0, 1.8);
@@ -468,7 +633,7 @@ GameHooks.register('onBuildWorld', ({ dynamicLayer, worldAnchors, registerClicka
   dynamicLayer.add(hospGrp);
 });
 
-// 5. OTOMATISASI KARYAWAN (IBU AINI, BUDI, DR. SISKA, SITI) SETIAP TICK
+// 7. OTOMATISASI KARYAWAN (IBU AINI, BUDI, DR. SISKA, SITI) SETIAP TICK
 let staffWorkCooldown = 3;
 
 GameHooks.register('onTick', () => {
@@ -478,7 +643,6 @@ GameHooks.register('onTick', () => {
 
   const sState = getStaffState();
 
-  // 1) IBU AINI (Manager & Kasir): Otomatis klaim kas rumah & check-in tamu yang menunggu
   if (sState.aini) {
     let claimedSum = 0;
     cabins.forEach(cab => {
@@ -491,7 +655,7 @@ GameHooks.register('onTick', () => {
       RESORT.money += claimedSum;
       RESORT.totalEarned += claimedSum;
       updateClaimAllBanner();
-      toast(`👩‍💼 Ibu Aini mencairkan kas rumah otomatis: +Rp ${claimedSum.toLocaleString('id-ID')}`);
+      toast(`👠 Ibu Aini: "Duit kas Rp ${claimedSum.toLocaleString('id-ID')} udah saya masukin brankas ya!"`);
     }
 
     if (guestQueue.length > 0) {
@@ -507,12 +671,11 @@ GameHooks.register('onTick', () => {
         updateGuestBadge();
         rebuildResortVisuals();
         buildPinsUI();
-        toast(`👩‍💼 Ibu Aini check-in ${g.name} ke ${slotTarget.cab.id} (${getSlotLabel(slotTarget.slotIdx)})!`);
+        toast(`👠 Ibu Aini: "Tamu ${g.name} udah saya masukin ${slotTarget.cab.id}, jangan telat dikasih makan!"`);
       }
     }
   }
 
-  // 2) BUDI (Keeper): Otomatis beri makan & bersihkan kandang <= 40%
   if (sState.budi) {
     const occupied = getAllOccupiedPets();
     const hungryItem = occupied.find(x => x.pet.hunger <= CARE_THRESHOLD);
@@ -528,7 +691,6 @@ GameHooks.register('onTick', () => {
     }
   }
 
-  // 3) DR. SISKA (Dokter Hewan): Otomatis obati hewan sakit
   if (sState.siska && RESORT.hasVetClinic && RESORT.medStock > 0) {
     const sickItem = getAllOccupiedPets().find(x => x.pet.sick);
     if (sickItem) {
@@ -541,7 +703,6 @@ GameHooks.register('onTick', () => {
     }
   }
 
-  // 4) SITI (Groomer): Otomatis grooming hewan berbulu kusut
   if (sState.siti && RESORT.soapStock > 0) {
     const groomItem = getAllOccupiedPets().find(x => x.pet.needsGroom);
     if (groomItem) {
@@ -556,20 +717,20 @@ GameHooks.register('onTick', () => {
   }
 });
 
-// 6. MENU REKRUT KARYAWAN (TERMASUK IBU AINI), UPGRADE 5 LANTAI & BANGUNAN TEMATIK
+// 8. MENU REKRUT KARYAWAN, UPGRADE 5 LANTAI & BANGUNAN TEMATIK
 GameHooks.register('onOpenSheet', ({ tab, body }) => {
   if (tab !== 'expand') return;
   const bState = getThemeState();
   const sState = getStaffState();
 
   const staffHTML = `
-    <div class="item-row" style="background:#f3e8ff; border-color:#7c3aed;">
+    <div class="item-row" style="background:#fff1f2; border-color:#e11d48;">
       <div>
-        <strong>👩‍💼 Rekrut Ibu Aini (Manager & Kasir Otomatis)</strong><br/>
-        <small>Otomatis klaim kas rumah mengendap & check-in tamu dari lobby ke kandang kosong.</small>
+        <strong>👠 Rekrut Ibu Aini (Manager Cantik tapi Galak)</strong><br/>
+        <small>Blazer marun + tas emas. Otomatis klaim kas rumah, check-in tamu, & bisa dipencet buat ngebacot!</small>
       </div>
-      <button class="btn-resort" style="background:#7c3aed;" ${sState.aini ? 'disabled' : ''} onclick="hireResortStaff('aini', 350000)">
-        ${sState.aini ? 'Aktif Bekerja' : 'Rp 350.000'}
+      <button class="btn-resort btn-coral" ${sState.aini ? 'disabled' : ''} onclick="hireResortStaff('aini', 350000)">
+        ${sState.aini ? 'Aktif Ngomel' : 'Rp 350.000'}
       </button>
     </div>
     <div class="item-row" style="background:#dcfce7; border-color:#16a34a;">
@@ -677,8 +838,12 @@ window.hireResortStaff = function(staffKey, cost) {
   buildPinsUI();
   refreshTopBar();
   saveGame(false);
-  openSheet('expand');
-  toast('🎉 Karyawan baru resmi bergabung & langsung bertugas!');
+  if (staffKey === 'aini') {
+    talkToIbuAini();
+  } else {
+    openSheet('expand');
+    toast('🎉 Karyawan baru resmi bergabung & langsung bertugas!');
+  }
 };
 
 window.buyThemedBuilding = function(key, cost) {
@@ -700,7 +865,7 @@ window.buyThemedBuilding = function(key, cost) {
   toast('🎉 Bangunan baru dengan arsitektur lengkap telah berdiri!');
 };
 
-// 7. OMZET HARIAN BANGUNAN TEMATIK & GAJI HARIAN KARYAWAN
+// 9. OMZET HARIAN BANGUNAN TEMATIK & GAJI HARIAN KARYAWAN
 GameHooks.register('onDayPass', () => {
   const bState = getThemeState();
   const sState = getStaffState();
