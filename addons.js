@@ -1,4 +1,4 @@
-// ================= ADDONS.JS v3.2 — KARAKTER DETAIL IBU AINI (CANTIK TAPI GALAK & BISA NGEBACOT) + 5 LANTAI + BANGUNAN TEMATIK =================
+// ================= ADDONS.JS v3.3 — IBU AINI (KERUDUNG, KEMEJA PINK PEKAT, CELANA PANJANG) + 5 LANTAI + BANGUNAN TEMATIK =================
 
 // 1. BUKA BATAS TINGKAT RUMAH DARI 3 LANTAI MENJADI 5 LANTAI
 const EXTENDED_MAX_FLOORS = 5;
@@ -68,104 +68,114 @@ function getThemeState() {
   return RESORT.addonsData.buildings;
 }
 
-// 3. MODEL 3D DETAIL KHUSUS IBU AINI (IBU-IBU CANTIK TAPI PEMARAH)
+// 3. MODEL 3D DETAIL KHUSUS IBU AINI (KERUDUNGAN, KEMEJA PINK PEKAT, CELANA PANJANG, GALAK)
 function createIbuAiniDetailedMesh() {
   const grp = new THREE.Group();
   grp.add(createSoftShadowBlob(0.42, 0.36));
 
   const skinMat = new THREE.MeshStandardMaterial({ color: 0xffe4d6, roughness: 0.45 });
-  const blazerMat = new THREE.MeshStandardMaterial({ color: 0xbe123c, roughness: 0.4 }); // Blazer merah marun elegan
-  const skirtMat = new THREE.MeshStandardMaterial({ color: 0x1e293b, roughness: 0.5 });  // Rok span hitam
-  const hairMat = new THREE.MeshStandardMaterial({ color: 0x1c1917, roughness: 0.35 });  // Rambut hitam berkilau
+  const shirtMat = new THREE.MeshStandardMaterial({ color: 0xdb2777, roughness: 0.42 }); // Kemeja pink pekat (deep magenta/pink)
+  const hijabMat = new THREE.MeshStandardMaterial({ color: 0xbe185d, roughness: 0.48 }); // Kerudung pink pekat serasi
+  const pantsMat = new THREE.MeshStandardMaterial({ color: 0x1e293b, roughness: 0.55 }); // Celana panjang gelap rapi
+  const shoeMat = new THREE.MeshStandardMaterial({ color: 0x0f172a, roughness: 0.3 });
   const goldMat = new THREE.MeshStandardMaterial({ color: 0xfacc15, metalness: 0.65, roughness: 0.25 });
 
-  // Sepatu hak tinggi & kaki jenjang
-  [-0.08, 0.08].forEach(lx => {
-    const heel = new THREE.Mesh(new THREE.BoxGeometry(0.08, 0.08, 0.16), blazerMat);
-    heel.position.set(lx, 0.04, 0.03);
-    const leg = new THREE.Mesh(new THREE.CylinderGeometry(0.055, 0.045, 0.48, 10), skinMat);
-    leg.position.set(lx, 0.3, 0);
-    grp.add(heel, leg);
+  // Celana panjang kiri & kanan + sepatu kerja rapi
+  [-0.085, 0.085].forEach(lx => {
+    const shoe = new THREE.Mesh(new THREE.BoxGeometry(0.09, 0.07, 0.18), shoeMat);
+    shoe.position.set(lx, 0.035, 0.03);
+
+    const trouserLeg = new THREE.Mesh(new THREE.CylinderGeometry(0.075, 0.062, 0.78, 12), pantsMat);
+    trouserLeg.position.set(lx, 0.44, 0);
+    trouserLeg.castShadow = true;
+    grp.add(shoe, trouserLeg);
   });
 
-  // Rok span ramping
-  const skirt = new THREE.Mesh(new THREE.CylinderGeometry(0.15, 0.13, 0.44, 14), skirtMat);
-  skirt.position.y = 0.72;
-  skirt.castShadow = true;
+  // Pinggul celana panjang
+  const waist = new THREE.Mesh(new THREE.CylinderGeometry(0.155, 0.16, 0.18, 14), pantsMat);
+  waist.position.y = 0.85;
+  waist.castShadow = true;
 
-  // Blazer merah marun + kerah putih V-neck
-  const torso = new THREE.Mesh(new THREE.CylinderGeometry(0.17, 0.14, 0.48, 14), blazerMat);
-  torso.position.y = 1.15;
+  // Badan kemeja pink pekat rapi
+  const torso = new THREE.Mesh(new THREE.CylinderGeometry(0.17, 0.155, 0.52, 14), shirtMat);
+  torso.position.y = 1.16;
   torso.castShadow = true;
 
-  const collar = new THREE.Mesh(
-    new THREE.ConeGeometry(0.1, 0.22, 6),
-    new THREE.MeshStandardMaterial({ color: 0xffffff })
+  // Plaket kancing kemeja di tengah dada
+  const placket = new THREE.Mesh(
+    new THREE.BoxGeometry(0.035, 0.44, 0.02),
+    new THREE.MeshStandardMaterial({ color: 0xfce7f3 })
   );
-  collar.rotation.x = Math.PI;
-  collar.position.set(0, 1.28, 0.13);
+  placket.position.set(0, 1.14, 0.158);
 
-  // Tangan kiri berkacak pinggang (pose galak!), tangan kanan bawa tas emas
-  const armL = new THREE.Mesh(new THREE.CylinderGeometry(0.045, 0.04, 0.44, 8), blazerMat);
-  armL.position.set(-0.23, 1.12, 0.02);
+  // Tangan kiri berkacak pinggang (pose galak), tangan kanan bawa tas tangan
+  const armL = new THREE.Mesh(new THREE.CylinderGeometry(0.048, 0.042, 0.46, 10), shirtMat);
+  armL.position.set(-0.23, 1.14, 0.02);
   armL.rotation.z = 0.45;
+  const handL = new THREE.Mesh(new THREE.SphereGeometry(0.042, 8, 8), skinMat);
+  handL.position.set(-0.33, 0.94, 0.02);
 
-  const armR = new THREE.Mesh(new THREE.CylinderGeometry(0.045, 0.04, 0.44, 8), blazerMat);
-  armR.position.set(0.21, 1.12, 0.04);
-  armR.rotation.z = -0.25;
+  const armR = new THREE.Mesh(new THREE.CylinderGeometry(0.048, 0.042, 0.46, 10), shirtMat);
+  armR.position.set(0.21, 1.14, 0.04);
+  armR.rotation.z = -0.22;
+  const handR = new THREE.Mesh(new THREE.SphereGeometry(0.042, 8, 8), skinMat);
+  handR.position.set(0.26, 0.92, 0.04);
 
   const handBag = new THREE.Mesh(new THREE.BoxGeometry(0.12, 0.22, 0.26), goldMat);
-  handBag.position.set(0.28, 0.84, 0.06);
+  handBag.position.set(0.29, 0.82, 0.06);
   handBag.castShadow = true;
 
-  // Kepala cantik dengan rambut sanggul & jepit emas
-  const head = new THREE.Mesh(new THREE.SphereGeometry(0.18, 16, 16), skinMat);
-  head.position.y = 1.56;
+  // Kepala cantik + kerudung rapi menutup kepala, leher & menjuntai ke dada
+  const head = new THREE.Mesh(new THREE.SphereGeometry(0.175, 16, 16), skinMat);
+  head.position.set(0, 1.56, 0.015);
   head.castShadow = true;
 
-  const hairCap = new THREE.Mesh(
-    new THREE.SphereGeometry(0.195, 16, 14, 0, Math.PI * 2, 0, Math.PI * 0.65),
-    hairMat
+  // Tudung kerudung utama melingkupi kepala (muka tetap terbuka di depan)
+  const hijabHood = new THREE.Mesh(
+    new THREE.SphereGeometry(0.205, 18, 16, 0, Math.PI * 2, 0, Math.PI * 0.82),
+    hijabMat
   );
-  hairCap.position.set(0, 1.59, -0.02);
+  hijabHood.position.set(0, 1.57, -0.025);
+  hijabHood.rotation.x = -0.18;
+  hijabHood.castShadow = true;
 
-  // Sanggul besar di belakang kepala
-  const bun = new THREE.Mesh(new THREE.SphereGeometry(0.13, 12, 12), hairMat);
-  bun.position.set(0, 1.66, -0.18);
-  const hairPin = new THREE.Mesh(new THREE.BoxGeometry(0.22, 0.03, 0.03), goldMat);
-  hairPin.position.set(0, 1.68, -0.19);
-  hairPin.rotation.z = 0.3;
+  // Lipatan kerudung di bawah dagu & menjuntai rapi menutupi dada atas
+  const hijabNeck = new THREE.Mesh(new THREE.CylinderGeometry(0.165, 0.21, 0.24, 14), hijabMat);
+  hijabNeck.position.set(0, 1.38, -0.01);
 
-  // Anting emas kiri kanan
-  const earRingL = new THREE.Mesh(new THREE.SphereGeometry(0.03, 8, 8), goldMat);
-  earRingL.position.set(-0.18, 1.51, 0.02);
-  const earRingR = earRingL.clone();
-  earRingR.position.x = 0.18;
+  const hijabDrapeFront = new THREE.Mesh(new THREE.ConeGeometry(0.22, 0.34, 12), hijabMat);
+  hijabDrapeFront.position.set(0, 1.25, 0.06);
+  hijabDrapeFront.scale.set(1.0, 1.0, 0.72);
 
-  // Mata tajam + alis menukik galak + bibir lipstik merah merona
+  // Bros emas kecil di dada kerudung
+  const brooch = new THREE.Mesh(new THREE.SphereGeometry(0.025, 8, 8), goldMat);
+  brooch.position.set(0, 1.33, 0.185);
+
+  // Mata tajam + alis menukik galak + bibir lipstik pink/merah merona
   const eyeMat = new THREE.MeshBasicMaterial({ color: 0x0f172a });
-  const eyeL = new THREE.Mesh(new THREE.SphereGeometry(0.024, 8, 8), eyeMat);
-  eyeL.position.set(-0.065, 1.58, 0.165);
+  const eyeL = new THREE.Mesh(new THREE.SphereGeometry(0.023, 8, 8), eyeMat);
+  eyeL.position.set(-0.062, 1.575, 0.175);
   const eyeR = eyeL.clone();
-  eyeR.position.x = 0.065;
+  eyeR.position.x = 0.062;
 
-  const browL = new THREE.Mesh(new THREE.BoxGeometry(0.065, 0.016, 0.02), hairMat);
-  browL.position.set(-0.068, 1.615, 0.168);
-  browL.rotation.z = -0.28; // Alis menukik marah
+  const browMat = new THREE.MeshBasicMaterial({ color: 0x1c1917 });
+  const browL = new THREE.Mesh(new THREE.BoxGeometry(0.062, 0.015, 0.02), browMat);
+  browL.position.set(-0.065, 1.61, 0.178);
+  browL.rotation.z = -0.28;
 
-  const browR = new THREE.Mesh(new THREE.BoxGeometry(0.065, 0.016, 0.02), hairMat);
-  browR.position.set(0.068, 1.615, 0.168);
+  const browR = new THREE.Mesh(new THREE.BoxGeometry(0.062, 0.015, 0.02), browMat);
+  browR.position.set(0.065, 1.61, 0.178);
   browR.rotation.z = 0.28;
 
   const lips = new THREE.Mesh(
-    new THREE.BoxGeometry(0.065, 0.024, 0.025),
+    new THREE.BoxGeometry(0.062, 0.022, 0.025),
     new THREE.MeshStandardMaterial({ color: 0xe11d48, roughness: 0.2 })
   );
-  lips.position.set(0, 1.505, 0.172);
+  lips.position.set(0, 1.505, 0.182);
 
   grp.add(
-    skirt, torso, collar, armL, armR, handBag,
-    head, hairCap, bun, hairPin, earRingL, earRingR,
+    waist, torso, placket, armL, handL, armR, handR, handBag,
+    head, hijabHood, hijabNeck, hijabDrapeFront, brooch,
     eyeL, eyeR, browL, browR, lips
   );
   grp.scale.set(1.15, 1.15, 1.15);
@@ -189,26 +199,25 @@ window.talkToIbuAini = function() {
     "\"Awas ya kalau reputasi klinik turun gara-gara kamu males bersihin kandang, saya potong jatah kopi kamu!\"",
     "\"Duit kas rumah udah saya beresin semua! Lain kali jangan ditumpuk di atap rumah, emangnya celengan ayam?!\"",
     "\"Lihat tuh bulu anabul pada kusut, panggil Siti suruh grooming atau kerjain sendiri jangan manja!\"",
-    "\"Saya dandan rapi pakai blazer marun gini bukan buat ngeliatin kamu bengong ya, cepet layani tamu!\""
+    "\"Saya udah rapi pakai kerudung sama kemeja pink pekat gini bukan buat ngeliatin kamu bengong ya, cepet layani tamu!\""
   ];
 
-  // Pilih bacotan kontekstual kalau stok habis
   let chosenLine = lines[Math.floor(Math.random() * lines.length)];
   if (RESORT.foodStock === 0 || RESORT.medStock === 0) {
     chosenLine = "\"WOI! Liat pojok kanan atas tuh! Pakan sama obat udah 0 masih aja santai-santai, buruan belanja ke Pet Shop!\"";
   }
 
-  document.getElementById('sheet-title').innerText = '👠 Ibu Aini — Kepala Kasir & Manager Galak';
+  document.getElementById('sheet-title').innerText = '🧕 Ibu Aini — Kepala Kasir & Manager Galak';
   document.getElementById('sheet-body').innerHTML = `
-    <div class="item-row" style="background:#fff1f2; border:2px solid #e11d48; flex-direction:column; align-items:flex-start; gap:10px;">
+    <div class="item-row" style="background:#fdf2f8; border:2px solid #db2777; flex-direction:column; align-items:flex-start; gap:10px;">
       <div style="display:flex; align-items:center; gap:10px;">
-        <span style="font-size:32px;">👩‍💼💄</span>
+        <span style="font-size:32px;">🧕👚</span>
         <div>
-          <strong style="color:#be123c; font-size:15px;">Ibu Aini (Mode Ngomel Aktif)</strong><br/>
-          <small style="color:#881337;">Status: Cantik, Galak, & Anti-Korupsi Kas Rumah</small>
+          <strong style="color:#be185d; font-size:15px;">Ibu Aini (Mode Ngomel Aktif)</strong><br/>
+          <small style="color:#831843;">Status: Cantik, Kerudungan Pink Pekat, Galak & Tegas</small>
         </div>
       </div>
-      <div style="background:#ffffff; border-left:4px solid #e11d48; padding:12px; border-radius:8px; font-size:13.5px; font-weight:700; color:#1e293b; width:100%;">
+      <div style="background:#ffffff; border-left:4px solid #db2777; padding:12px; border-radius:8px; font-size:13.5px; font-weight:700; color:#1e293b; width:100%;">
         ${chosenLine}
       </div>
       <div style="display:flex; gap:8px; width:100%;">
@@ -218,7 +227,7 @@ window.talkToIbuAini = function() {
     </div>
   `;
   document.getElementById('sheet-overlay').style.display = 'flex';
-  toast(`👠 Ibu Aini: ${chosenLine}`);
+  toast(`🧕 Ibu Aini: ${chosenLine}`);
 };
 
 // 5. HELPER PEMBUAT DETAIL ARSITEKTUR BANGUNAN
@@ -289,13 +298,11 @@ GameHooks.register('onBuildWorld', ({ dynamicLayer, worldAnchors, registerClicka
   const bState = getThemeState();
   const sState = getStaffState();
 
-  // Tampilkan Ibu Aini dengan model detail + hitbox klik besar + pin nama di atas kepala
   if (sState.aini) {
     const ainiMesh = createIbuAiniDetailedMesh();
     ainiMesh.position.set(2.6, 0, 9.4);
     ainiMesh.rotation.y = 0.35;
 
-    // Hitbox silinder transparan supaya mudah diklik dari HP maupun laptop
     const hitBox = new THREE.Mesh(
       new THREE.CylinderGeometry(0.65, 0.65, 2.3, 10),
       new THREE.MeshBasicMaterial({ transparent: true, opacity: 0, depthWrite: false })
@@ -305,7 +312,7 @@ GameHooks.register('onBuildWorld', ({ dynamicLayer, worldAnchors, registerClicka
 
     registerClickable(ainiMesh, { type: 'custom', fn: () => talkToIbuAini() });
     dynamicLayer.add(ainiMesh);
-    worldAnchors.push({ type: 'landmark', text: '👠 IBU AINI (Klik buat denger omelan)', pos: new THREE.Vector3(2.6, 2.55, 9.4) });
+    worldAnchors.push({ type: 'landmark', text: '🧕 IBU AINI (Klik buat denger omelan)', pos: new THREE.Vector3(2.6, 2.55, 9.4) });
   }
 
   if (sState.budi) {
@@ -655,7 +662,7 @@ GameHooks.register('onTick', () => {
       RESORT.money += claimedSum;
       RESORT.totalEarned += claimedSum;
       updateClaimAllBanner();
-      toast(`👠 Ibu Aini: "Duit kas Rp ${claimedSum.toLocaleString('id-ID')} udah saya masukin brankas ya!"`);
+      toast(`🧕 Ibu Aini: "Duit kas Rp ${claimedSum.toLocaleString('id-ID')} udah saya masukin brankas ya!"`);
     }
 
     if (guestQueue.length > 0) {
@@ -671,7 +678,7 @@ GameHooks.register('onTick', () => {
         updateGuestBadge();
         rebuildResortVisuals();
         buildPinsUI();
-        toast(`👠 Ibu Aini: "Tamu ${g.name} udah saya masukin ${slotTarget.cab.id}, jangan telat dikasih makan!"`);
+        toast(`🧕 Ibu Aini: "Tamu ${g.name} udah saya masukin ${slotTarget.cab.id}, jangan telat dikasih makan!"`);
       }
     }
   }
@@ -724,10 +731,10 @@ GameHooks.register('onOpenSheet', ({ tab, body }) => {
   const sState = getStaffState();
 
   const staffHTML = `
-    <div class="item-row" style="background:#fff1f2; border-color:#e11d48;">
+    <div class="item-row" style="background:#fdf2f8; border-color:#db2777;">
       <div>
-        <strong>👠 Rekrut Ibu Aini (Manager Cantik tapi Galak)</strong><br/>
-        <small>Blazer marun + tas emas. Otomatis klaim kas rumah, check-in tamu, & bisa dipencet buat ngebacot!</small>
+        <strong>🧕 Rekrut Ibu Aini (Manager Cantik tapi Galak)</strong><br/>
+        <small>Kerudungan + kemeja pink pekat & celana panjang. Otomatis klaim kas rumah, check-in tamu, & bisa dipencet buat ngebacot!</small>
       </div>
       <button class="btn-resort btn-coral" ${sState.aini ? 'disabled' : ''} onclick="hireResortStaff('aini', 350000)">
         ${sState.aini ? 'Aktif Ngomel' : 'Rp 350.000'}
