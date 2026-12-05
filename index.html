@@ -1,75 +1,150 @@
 <!DOCTYPE html>
 <html lang="id">
 <head>
-  <meta charset="UTF-8" />
-  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
-  <title>Klinik Meong — Pet Hotel & Vet Resort</title>
-  <link rel="stylesheet" href="style.css?v=2.1" />
-  <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
-  <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Klinik Meong & PawHaven Resort v2.1</title>
+    <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+    <link rel="stylesheet" href="style.css?v=2.1" />
+    <style>
+        #toast-area {
+            top: 66px !important;
+            left: auto !important;
+            right: 16px !important;
+            transform: none !important;
+            width: min(82vw, 315px) !important;
+            align-items: flex-end !important;
+            z-index: 65 !important;
+        }
+        .toast-msg {
+            text-align: right !important;
+            animation: slideToastIn 0.22s ease-out;
+        }
+        @keyframes slideToastIn {
+            from { opacity: 0; transform: translateX(14px); }
+            to { opacity: 1; transform: translateX(0); }
+        }
+        .cabin-pin {
+            padding: 4px 8px !important;
+            border-radius: 11px !important;
+            transition: transform 0.15s, box-shadow 0.15s;
+        }
+        .cabin-pin.has-cash {
+            border-color: #16a34a !important;
+            box-shadow: 0 0 0 2px rgba(22, 163, 74, 0.25), 0 6px 14px rgba(0,0,0,0.25) !important;
+        }
+        .pin-cash-badge {
+            margin-top: 3px;
+            background: linear-gradient(135deg, #16a34a, #15803d);
+            color: #ffffff;
+            font-size: 9.5px;
+            font-weight: 800;
+            padding: 2px 7px;
+            border-radius: 99px;
+            box-shadow: 0 2px 6px rgba(22, 163, 74, 0.4);
+            animation: floatCoin 1.4s ease-in-out infinite;
+        }
+        @keyframes floatCoin {
+            0%, 100% { transform: translateY(0); }
+            50% { transform: translateY(-3px); }
+        }
+        .pin-title { font-size: 10px !important; }
+        .pin-sub { font-size: 9px !important; }
+        .landmark-tag {
+            padding: 2px 7px !important;
+            font-size: 9.5px !important;
+        }
+        .autosave-chip {
+            background: #dcfce7;
+            color: #166534;
+            border: 1px solid #86efac;
+            padding: 2px 7px;
+            border-radius: 99px;
+            font-size: 10px;
+            font-weight: 800;
+        }
+        #claim-all-banner {
+            position: fixed;
+            bottom: 68px;
+            left: 50%;
+            transform: translateX(-50%);
+            z-index: 30;
+            display: none;
+        }
+        .btn-claim-all {
+            background: linear-gradient(135deg, #16a34a, #059669);
+            color: #ffffff;
+            border: 2px solid #bbf7d0;
+            border-radius: 99px;
+            padding: 8px 18px;
+            font-size: 12.5px;
+            font-weight: 800;
+            cursor: pointer;
+            box-shadow: 0 8px 22px rgba(22, 163, 74, 0.42);
+            display: flex;
+            align-items: center;
+            gap: 8px;
+            animation: pulseClaim 1.6s infinite;
+        }
+        @keyframes pulseClaim {
+            0%, 100% { box-shadow: 0 8px 22px rgba(22, 163, 74, 0.42); }
+            50% { box-shadow: 0 8px 28px rgba(22, 163, 74, 0.72); }
+        }
+    </style>
 </head>
 <body>
-  <div id="game-container"></div>
-
-  <!-- TOP BAR -->
-  <div id="top-bar">
-    <div class="top-left">
-      <div class="brand-pill">🌙 <strong>Klinik Meong</strong></div>
-      <div class="stat-pill" id="level-pill">Lv 1 (⭐1.0) (0 EXP)</div>
-      <div class="save-pill" id="save-status">● Auto-Save</div>
+    <div id="game-container" style="position:relative;width:100vw;height:100vh;overflow:hidden;">
+        <canvas id="game-canvas"></canvas>
     </div>
-    <div class="top-right">
-      <div class="stat-pill" id="day-pill">📅 Hari 1 • 08:00</div>
-      <div class="stat-pill money-pill" id="money-pill">💰 Rp 0</div>
-      <div class="stat-pill" id="supply-pill">🐟 0 • 💊 0 • 🧼 0</div>
-      <div class="stat-pill" id="queue-pill">🛎️ 0</div>
+
+    <div id="world-ui"></div>
+
+    <div id="top-bar">
+        <div class="resort-badge">
+            <span id="ui-weather-ico">☀️</span>
+            <span>Klinik Meong</span>
+            <span class="lvl-chip">Lv <strong id="ui-lvl">1</strong> (<span id="ui-exp">0</span> EXP)</span>
+            <span id="ui-autosave" class="autosave-chip">● Auto-Save</span>
+        </div>
+        <div class="hud-pill-group">
+            <div class="hud-pill">📅 Hari <strong id="ui-day">1</strong> • <strong id="ui-clock">04:00</strong></div>
+            <div class="hud-pill">💰 Rp <strong id="ui-money">550.000</strong></div>
+            <div class="hud-pill">🐟 <strong id="ui-food">12</strong> • 💊 <strong id="ui-med">5</strong> • 🧴 <strong id="ui-soap">5</strong></div>
+            <div class="hud-pill">🛎️ <strong id="guest-count">0</strong></div>
+        </div>
     </div>
-  </div>
 
-  <!-- LEFT SIDEBAR -->
-  <div id="side-menu">
-    <button class="side-btn" onclick="openChatMabar()">💬 Chat Mabar</button>
-    <button class="side-btn" onclick="openLeaderboard()">🏆 Top Sultan</button>
-    <button class="side-btn" onclick="openCloudModal()">☁️ Cloud Save</button>
-    <button class="side-btn danger" onclick="logoutCloud()">🚪 Keluar</button>
-  </div>
-
-  <!-- WORLD PINS & NOTIFICATIONS -->
-  <div id="pins-layer"></div>
-  <div id="toast-stack"></div>
-
-  <!-- CLAIM ALL BANNER -->
-  <div id="claim-all-wrap" style="display:none;">
-    <button id="claim-all-btn" onclick="claimAllPendingIncome()">
-      💵 Klaim Semua Pendapatan Rumah (Rp 0)
-    </button>
-  </div>
-
-  <!-- BOTTOM DOCK -->
-  <div id="bottom-dock">
-    <button class="dock-btn accent" onclick="openSheet('guests')">🛎️ Tamu</button>
-    <button class="dock-btn" onclick="openSheet('cabins')">🏠 Rumah</button>
-    <button class="dock-btn" onclick="openSheet('expand')">🔨 Bangun</button>
-    <button class="dock-btn" onclick="openSheet('supplies')">🛒 Suplai</button>
-    <button class="dock-btn" onclick="openSheet('missions')">🎯 Misi</button>
-    <button class="dock-btn" onclick="openSheet('finance')">📊 Keuangan</button>
-  </div>
-
-  <!-- MODAL SHEET -->
-  <div id="sheet-overlay" style="display:none;" onclick="if(event.target===this) closeSheet()">
-    <div id="sheet-card">
-      <div class="sheet-header">
-        <h3 id="sheet-title">Menu</h3>
-        <button class="close-btn" onclick="closeSheet()">✕</button>
-      </div>
-      <div id="sheet-body"></div>
+    <div id="claim-all-banner">
+        <button id="btn-claim-all-main" class="btn-claim-all" onclick="claimAllPendingIncome()">
+            💵 Klaim Semua Pendapatan Rumah (<span id="claim-all-total">Rp 0</span>)
+        </button>
     </div>
-  </div>
 
-  <!-- SCRIPTS (URUTAN JANGAN DIUBAH) -->
-  <script src="core.js?v=2.1"></script>
-  <script src="addons.js?v=2.1"></script>
-  <script src="ibu-aini.js?v=1.0"></script>
-  <script src="cloud-mabar.js?v=2.1"></script>
+    <div id="resort-dock">
+        <button class="dock-tab primary" onclick="openSheet('guests')">🛎️ Tamu</button>
+        <button class="dock-tab" onclick="openSheet('cabins')">🏡 Rumah</button>
+        <button class="dock-tab" onclick="openSheet('expand')">🔨 Bangun</button>
+        <button class="dock-tab" onclick="openSheet('supplies')">🛒 Suplai</button>
+        <button class="dock-tab" onclick="openSheet('quests')">🎯 Misi</button>
+        <button class="dock-tab" onclick="openSheet('finance')">📈 Keuangan</button>
+        <span id="addon-dock-slot"></span>
+    </div>
+
+    <div id="sheet-overlay" onclick="if(event.target===this) closeSheet()">
+        <div class="sheet-card">
+            <div class="sheet-top">
+                <strong id="sheet-title">Menu</strong>
+                <button class="close-pill" onclick="closeSheet()">✕</button>
+            </div>
+            <div id="sheet-body"></div>
+        </div>
+    </div>
+
+    <div id="toast-area"></div>
+
+    <script src="core.js?v=2.1"></script>
+    <script src="addons.js?v=2.1"></script>
+    <script src="cloud-mabar.js?v=2.1"></script>
 </body>
 </html>
